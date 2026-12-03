@@ -25,6 +25,12 @@ class AuthController extends Controller
             $this->redirect('/streepsoft/login');
         }
 
+        if (!is_string($_POST['_token'] ?? null) || !$this->validateCSRFToken($_POST['_token'])) {
+            $this->redirect('/streepsoft/login?error=csrf');
+        }
+        if (!is_string($_POST['usuario'] ?? null) || !is_string($_POST['contrasena'] ?? null)) {
+            $this->redirect('/streepsoft/login?error=credenciales_invalidas');
+        }
         // Obtener credenciales
         $usuario = trim($_POST['usuario'] ?? '');
         $contrasena = trim($_POST['contrasena'] ?? '');
@@ -54,7 +60,9 @@ class AuthController extends Controller
 
 
         // Registrar en sesión
+        QuickLogin::revoke($this->pdo);
         Auth::login($usuarioData);
+        unset($_SESSION['recovery_user'], $_SESSION['recovery_grant']);
 
         // Inicializar timestamp de última actividad
         $_SESSION['last_activity'] = time();
@@ -95,12 +103,13 @@ class AuthController extends Controller
         $nombreUsuario = Auth::nombre();
 
         // Cerrar sesión completamente
+        QuickLogin::revoke($this->pdo);
         Auth::logout();
 
         // Log
         error_log("Logout: $nombreUsuario");
 
         // Redirigir a home
-        $this->redirect('/streepsoft/home');
+        $this->redirect('/streepsoft/');
     }
 }

@@ -1,268 +1,142 @@
 <?php
 declare(strict_types=1);
 
-session_start();
-
-require_once __DIR__. '/../../config/database.php';
-require_once __DIR__. '/../../vendor/autoload.php';
-
 use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
 
-require_once __DIR__.  '/../models/Recuperacion.php';
-
-
-class RecuperacionController 
+class RecuperacionController extends Controller
 {
-    private RecuperacionModel $model;
-
-    public function __construct()
-    {
-        global $pdo;
-        $this->model = new RecuperacionModel($pdo);
+    private function page(string $view): void {
+        if (Auth::check()) $this->redirect('/streepsoft/dashboard');
+        $msg = $_SESSION['recovery_message'] ?? ''; unset($_SESSION['recovery_message']);
+        $this->view('auth/'.$view, ['mensajeRecuperacion'=>$msg]);
     }
 
-    private static function ocultarEmail(string $email): string
-    {
-        $partes = explode('@', $email);
-        if (count($partes) !== 2) {
-            return $email;
-        }
-        
-        $usuario = $partes[0];
-        $dominio = $partes[1];
-        $mostrar = min(4, strlen($usuario));
-        $usuarioOculto = substr($usuario, 0, $mostrar) . '•••••••••••••';
-        
-        return $usuarioOculto . '@' . $dominio;
+
+    public function inicio(): void 
+    { 
+        $this->page('logincorreo'); 
     }
 
-    public function enviarPin(string $usuario): void
-    {
+    public function codigo(): void 
+    { 
+        if (empty($_SESSION['recovery_user'])) 
+            $this->redirect('/streepsoft/recuperacion');
+        $this->page('verificarCodigo'); 
+    }
 
-        $username = $this->model->buscarUsuario($usuario);
+    public function nueva(): void 
+    { 
+        if (empty($_SESSION['recovery_grant']) || ($_SESSION['recovery_until'] ?? 0) <= time()) 
+            $this->redirect('/streepsoft/recuperacion'); 
+        $this->page('actualizarContraseña'); 
+    
+    }
 
-        if(!$username){
-            header('Location: /streepsoft/app/views/auth/logincorreo.php?user=error');
-            exit;
-        }
 
-        $pin = (string) random_int(10000, 99999);
-        $pinHash = password_hash($pin, PASSWORD_BCRYPT);
-        $token = bin2hex(random_bytes(32));
+    private function go(string $path, string $msg): void 
+    { 
+        $_SESSION['recovery_message']=$msg; 
+        $this->redirect('/streepsoft/recuperacion'.$path);
+    }
+    
+    private function row(string $user): ?array {
+        $q=$this->pdo->prepare('SELECT *, (recovery_blocked_until > NOW()) AS blocked_now, (expired_session > NOW()) AS code_valid, (recovery_last_request > DATE_SUB(NOW(), INTERVAL 60 SECOND)) AS cooldown FROM usuarios WHERE usuario=? FOR UPDATE'); 
+        $q->execute([$user]); 
+        return $q->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
 
-        $expiracion = date(
-            'Y-m-d H:i:s',
-            strtotime('+5 minutes')
-        );
+    private function update(string $sql,array $args): void { 
+        $q=$this->pdo->prepare($sql); 
+        $q->execute($args); 
+    }
+    
+    private function blocked(array $u): bool 
+    { 
+        return !empty($u['recovery_blocked_until']) && (int)$u['blocked_now'] === 1; 
+    }
 
-        $guardado = $this->model->guardarPin(
-            $usuario,
-            $pinHash,
-            $token,
-            $expiracion
-        );
-
-        if(!$guardado) {
-            die('Error guardando PIN');
-        }
-
-        $mail = new PHPMailer(true);
+    public function procesar(): void {
+        if (Auth::check() || !is_string($_POST['_token'] ?? null) || !$this->validateCSRFToken($_POST['_token'])) { http_response_code(403); exit; }
         
-
         try {
-            $mail->isSMTP();
-            $mail->Host = 'smtp.gmail.com';
-            $mail->SMTPAuth = true;
-            $mail->Username = 'streepsoftcolombia@gmail.com';
-            $mail->Password = 'fthowdgizpgjmobl';
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = 587;
-            $mail->setFrom(
-                'streepsoftcolombia@gmail.com',
-                'streepsoft'
-            );
-            $mail->addAddress($usuario);
-            $mail->isHTML(true);
-            $mail->Subject = 'Recuperacion de contraseña';
-
-            $ruta_imgen = $_SERVER['DOCUMENT_ROOT'] . '/streepsoft/public/Image/CopColombiaInternacional.png';
-            
-            $mail->addEmbeddedImage($ruta_imgen, 'logo_streepsoft');
-            
-            
-            $mail->Body = "
-                <div style='
-                background-color: #1a1a1a; 
-                padding: 30px 10px; 
-                font-family: sans-serif; 
-                text-align: center;
-            '>
-                <div style='
-                    max-width: 420px; 
-                    margin: 0 auto; 
-                    background-color: #232323; 
-                    border: 2px solid #f5c400; 
-                    border-radius: 14px; 
-                    padding: 40px 30px; 
-                    text-align: center;
-                    box-sizing: border-box;
-                '>
-                    
-                    <div style='margin-bottom: 25px;'>
-                        <img src='cid:logo_streepsoft' 
-                            alt='Seguridad' 
-                            style='width: 200px; height: auto; display: inline-block;' 
-                            draggable='false'>
-                    </div>
-
-                    <h2 style='
-                        color: #ffffff; 
-                        font-size: 27px; 
-                        margin-top: 0; 
-                        margin-bottom: 15px; 
-                        font-weight: bold;
-                    '>
-                        Recuperación de contraseña
-                    </h2>
-
-                    <p style='
-                        color: #cccccc; 
-                        font-size: 14px; 
-                        line-height: 1.5; 
-                        margin-bottom: 25px;
-                    '>
-                        Tu PIN de seguridad es:
-                    </p>
-
-                    <div style='
-                        background-color: #e0e0e0; 
-                        border-radius: 8px; 
-                        padding: 15px; 
-                        margin-bottom: 25px;
-                    '>
-                        <h1 style='
-                            text-align: center; 
-                            color: #000000; 
-                            letter-spacing: 8px; 
-                            font-size: 32px; 
-                            font-family: monospace; 
-                            margin: 0; 
-                            font-weight: bold;
-                        '>
-                            $pin
-                        </h1>
-                    </div>
-
-                    <p style='
-                        color: #f5c400; 
-                        font-size: 13px; 
-                        margin-top: 15px; 
-                        margin-bottom: 0;
-                    '>
-                        ⏱ Este PIN expirará en 5 minutos.
-                    </p>
-
-                </div>
-            </div>
-            ";
-
-            $mail->send();
-
-            $emailOculto = self::ocultarEmail($usuario);
-            header("Location: /streepsoft/app/views/auth/verificarCodigo.php?usuario=" . urldecode($usuario) . "&email=" . urlencode($emailOculto) );
-
-        } catch (Exception $e){
-            echo 'Error enviando correo';
-        }
-    }
-
-    public function nuevaPassword(string $usuario, string $password): bool
-    {
-        $hash = password_hash($password, PASSWORD_BCRYPT);
-
-        return $this->model->actualizarPassword($usuario, $hash);
-    }
-
-    public function verificarpin(string $usuario, string $pinIngresado): void
-    {
-        $datos = $this->model->obtenerPin($usuario);
-
-        if (!$datos) {
-            header('Location: /streepsoft/app/views/auth/verificarCodigo.php?pinNo=error');
-            exit;
-        }
-
-        if (strtotime($datos['expired_session']) < time()) {
-            header('Location: /streepsoft/app/views/auth/logincorreo.php?pinEX=error');
-            exit;
-        }
-
-        if (!password_verify($pinIngresado, $datos['pin_recuperacion'])) {
-            header('Location: /streepsoft/app/views/auth/verificarCodigo.php?pinIN=error');
-            exit;
-        }
-
-        $_SESSION['usuario_recuperacion'] = $usuario;
-
-        header("Location: /streepsoft/app/views/auth/actualizarContraseña.php");
-        exit;
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    $controller = new RecuperacionController();
-
-     if (isset($_POST['enviar_correo'])) {
-
-        $usuario = trim($_POST['usuario']);
+            if (isset($_POST['enviar_correo'])) $this->send();
+            if (isset($_POST['verificar_pin'])) $this->verify();
+            if (isset($_POST['cambiar_password'])) $this->resetPassword();
+        } catch (Throwable $e) { if ($this->pdo->inTransaction()) $this->pdo->rollBack(); error_log('Recovery operation failed'); $this->go('', 'No se pudo completar la recuperación. Intenta más tarde.'); }
         
-        $controller->enviarPin($usuario);
+        $this->redirect('/streepsoft/recuperacion');
     }
 
-    if (isset($_POST['verificar_pin'])) {
-
-        $usuario = trim($_POST['usuario']);
-
-        $pin = implode($_POST['pin']); // hidden input
-
-        $controller->verificarPin($usuario, $pin);
+    private function send(): void {
+        $user=$_POST['usuario'] ?? ''; if (!is_string($user) || !filter_var($user,FILTER_VALIDATE_EMAIL) || strlen($user)>50) $this->go('', 'Revisa el correo ingresado.');
+        
+        unset($_SESSION['recovery_grant'],$_SESSION['recovery_until']);
+        
+        $_SESSION['recovery_user']=$user;
+        
+        $generic='Si la cuenta está disponible, recibirás un código. Si no llega, espera antes de volver a solicitarlo.';
+        
+        $this->pdo->beginTransaction(); $u=$this->row($user);
+        
+        if (!$u || $this->blocked($u) || !empty($u['cooldown'])) { $this->pdo->rollBack(); $this->go('/codigo',$generic); }
+        
+        $pin=(string)random_int(100000,999999); $challenge=bin2hex(random_bytes(32));
+        
+        $this->update('UPDATE usuarios SET pin_recuperacion=?, token_password=?, expired_session=DATE_ADD(NOW(), INTERVAL 5 MINUTE), recovery_last_request=NOW(), recovery_attempts=IF(recovery_blocked_until IS NULL,recovery_attempts,0), recovery_send_failures=IF(recovery_blocked_until IS NULL,recovery_send_failures,0), recovery_blocked_until=NULL WHERE id=?',[password_hash($pin,PASSWORD_DEFAULT),hash('sha256',$challenge),$u['id']]);
+        
+        $_SESSION['recovery_challenge']=$challenge;
+        
+        $this->pdo->commit();
+        
+        try {
+            require_once __DIR__.'/../../vendor/autoload.php';
+            $path=__DIR__.'/../../config/mail.local.php'; if (!is_file($path)) throw new RuntimeException('Mail not configured');
+            $cfg=require $path; $mail=new PHPMailer(true); $mail->isSMTP(); $mail->Host='smtp.gmail.com'; $mail->SMTPAuth=true; $mail->Username=$cfg['username']; $mail->Password=$cfg['password']; $mail->SMTPSecure=PHPMailer::ENCRYPTION_STARTTLS; $mail->Port=587; $mail->Timeout=15; $mail->CharSet='UTF-8'; $mail->setFrom($cfg['username'],'StreepSoft'); $mail->addAddress($u['usuario']); $mail->Subject='Recuperación de contraseña'; $mail->Body="Tu código de seguridad es $pin. Expira en 5 minutos. Si no lo solicitaste, ignora este mensaje."; $mail->send();
+            $this->update('UPDATE usuarios SET recovery_send_failures=0 WHERE id=? AND token_password=?',[$u['id'],hash('sha256',$challenge)]);
+        } catch (Throwable $e) {
+            $this->update('UPDATE usuarios SET recovery_blocked_until=IF(recovery_send_failures>=2,DATE_ADD(NOW(),INTERVAL 2 HOUR),NULL), recovery_send_failures=recovery_send_failures+1,pin_recuperacion=NULL,token_password=NULL,expired_session=NULL WHERE id=? AND token_password=?',[$u['id'],hash('sha256',$challenge)]); error_log('Recovery mail delivery failed');
+        }
+        $this->go('/codigo',$generic);
     }
-
-    if (isset($_POST['cambiar_password'])) {
-
-        $usuario = $_SESSION['usuario_recuperacion'] ?? null;
-
-        if (!$usuario) {
-            die('Sesión de recuperación expirada o inválida');
+    
+    private function verify(): void {
+        $user=$_SESSION['recovery_user'] ?? ''; $challenge=$_SESSION['recovery_challenge'] ?? ''; $parts=$_POST['pin'] ?? []; $pin=is_array($parts)&&count($parts)===6&&count(array_filter($parts,'is_string'))===6 ? implode('',$parts) : '';
+        
+        $this->pdo->beginTransaction(); $u=$this->row($user);
+        
+        if (!$u || $this->blocked($u) || empty($u['pin_recuperacion']) || empty($u['expired_session']) || empty($u['code_valid']) || !$challenge || !hash_equals((string)$u['token_password'],hash('sha256',$challenge))) 
+            { $this->pdo->rollBack(); $this->go('', 'Código no disponible o vencido. Si hay bloqueo, espera dos horas.'); 
         }
-
-        $password = trim($_POST['password']);
-        $confirmar = trim($_POST['confirmar_password']);
-
-
-        if ($password !== $confirmar) {
-            die('Las contraseñas no coinciden');
+       
+        if (!preg_match('/\A[0-9]{6}\z/',$pin) || !password_verify($pin,$u['pin_recuperacion'])) {
+            $n=(int)$u['recovery_attempts']+1;
+            if ($n>=3) $this->update('UPDATE usuarios SET recovery_attempts=?, recovery_blocked_until=DATE_ADD(NOW(),INTERVAL 2 HOUR),pin_recuperacion=NULL,token_password=NULL,expired_session=NULL WHERE id=?',[$n,$u['id']]);
+            else $this->update('UPDATE usuarios SET recovery_attempts=? WHERE id=?',[$n,$u['id']]);
+            $this->pdo->commit(); $this->go($n>=3?'':'/codigo',$n>=3?'Recuperación bloqueada durante dos horas.':'Código incorrecto.');
         }
-
-        $hash = password_hash($password, PASSWORD_DEFAULT);
-
-
-        $actualizado = $controller->nuevaPassword($usuario, $password);
-
-        if (!$actualizado) {
-            die('Error actualizando contraseña');
-        }
-
-        unset($_SESSION['usuario_recuperacion']);
-
-        header(
-            'Location: /streepsoft/app/views/auth/login.php?password=success'
-        );
-
-        exit;
+        $grant=bin2hex(random_bytes(32)); 
+        
+        $this->update(
+            'UPDATE usuarios SET pin_recuperacion=NULL,token_password=?,expired_session=DATE_ADD(NOW(),INTERVAL 5 MINUTE),recovery_attempts=0 WHERE id=?',[hash('sha256',$grant),$u['id']]); 
+        
+        $this->pdo->commit(); session_regenerate_id(true); $_SESSION['recovery_grant']=$grant; $_SESSION['recovery_until']=time()+300; unset($_SESSION['recovery_challenge']); 
+        $this->redirect('/streepsoft/recuperacion/nueva');
+    }
+    
+    private function resetPassword(): void {
+        
+        $user=$_SESSION['recovery_user'] ?? ''; $grant=$_SESSION['recovery_grant'] ?? ''; $p=$_POST['password'] ?? null;
+        
+        if (!$grant || ($_SESSION['recovery_until'] ?? 0)<=time()) $this->go('', 'Sesión de recuperación vencida.');
+        
+        if (!is_string($p)||strlen($p)<8||strlen($p)>72||$p!==($_POST['confirmar_password']??null)||!preg_match('/[A-Z]/',$p)||!preg_match('/[0-9]/',$p)||!preg_match('/[^A-Za-z0-9]/',$p)) $this->go('/nueva','Verifica las contraseñas y los requisitos de seguridad.');
+        
+        $this->pdo->beginTransaction(); $u=$this->row($user);
+        
+        if (!$u || $this->blocked($u) || !empty($u['pin_recuperacion']) || empty($u['code_valid']) || !hash_equals((string)$u['token_password'],hash('sha256',$grant))) { $this->pdo->rollBack(); $this->go('', 'Autorización vencida o inválida.'); }
+        
+        $this->update('UPDATE usuarios SET contrasena=?,pin_recuperacion=NULL,token_password=NULL,expired_session=NULL,request_password=1,recovery_attempts=0,recovery_send_failures=0,recovery_blocked_until=NULL WHERE id=?',[password_hash($p,PASSWORD_DEFAULT),$u['id']]);
+        
+        $this->update('DELETE FROM quick_login_tokens WHERE user_id=?',[$u['id']]); $this->pdo->commit(); QuickLogin::revoke($this->pdo); unset($_SESSION['recovery_user'],$_SESSION['recovery_grant'],$_SESSION['recovery_until']); session_regenerate_id(true); $this->redirect('/streepsoft/login?password=success');
     }
 }
-
-?>

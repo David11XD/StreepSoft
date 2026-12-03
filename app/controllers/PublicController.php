@@ -23,6 +23,7 @@ class PublicController extends Controller
         
         // Renderizar la vista home/index.php
         // Pasamos datos vacíos [] porque la página de inicio no necesita datos dinámicos
-        $this->view('home/index', []);
+        $remaining = QuickLogin::remaining($this->pdo);
+        $this->view('home/index', ['quickLoginDisponible' => $remaining > 0, 'remainingMs' => $remaining * 1000]);
     }
 }
