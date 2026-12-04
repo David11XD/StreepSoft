@@ -1,3 +1,28 @@
 /vendor/
-/composer.json/
-/composer.lock/
+/logs/*
+public/Image/admins/*
+!/logs/.htaccess
+!public/Image/admins/.gitkeep
+/config/storage.local.php
+/config/database.local.php
+/config/mail.local.php
+/storage/documentos_jugadores/*
+/.env
+/.env.*
+!/.env.example
+/public/Image/jugadores/*
+/public/Image/instructores/*
+!/public/Image/jugadores/.gitkeep
+!/public/Image/instructores/.gitkeep
+/database/streepsoft.sql
+/public/sql/streepsoft.sql
+/storage/security/*
+*.sql.gz
+*.sql.bak
+!/storage/security/.htaccess
+
+# Notas de documentación (solo locales)
+/memoria-documentacion/
+
+# Copias congeladas de años cerrados (datos, no código)
+/storage/ciclos/

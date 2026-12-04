@@ -4,23 +4,32 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Verificar Codigo</title>
-    <link rel="stylesheet" href="/streepsoft/public/css/login/login.css">
+    <link rel="stylesheet" href="/streepsoft/public/css/login/log.css">
+    <link rel="shortcut icon" href="/streepsoft/public/assets/img/logofavi.ico" type="image/x-icon">
 </head>
 <body class="background-login">
+
     <div class="page-wrapper">
+        
+        <div class="card">
+            <div class="card-img">
+                <div class="imagen-logo">
+                        <img src="/streepsoft/public/Image/CopColombiaInternacional.png" alt="logo" width="90px" height="50px">
+                </div>
+            </div>
+        </div>
+
         <div class="login-card">
 
-            <img src="/streepsoft/public/Image/CopColombiaInternacional.svg" alt="logo-recover" class="logo-recover"
-                draggable="false">
-
-            <h1 class="h1-verify">Pin de Seguridad</h1>
+            <h1 class="h1-verify">Pin de <span>Seguridad</span></h1>
             <?php 
-                $emailOculto = $_GET['email'] ?? 'tu correo';
-                $usuario = $_GET['usuario'] ?? '';
-            ?>
-            <p class="message-code">Se acaba de enviar un correo electrónico con un código de verificación a <?php echo htmlspecialchars($emailOculto); ?></p>
+                $emailOculto = 'tu correo';
+                
+            ?> 
+            <p class="messege">Se acaba de enviar un correo electrónico con un código de verificación a <?php echo htmlspecialchars($emailOculto); ?></p>
 
-            <form action="/streepsoft/app/controllers/RecuperacionController.php" method="POST" id="pinForm">
+            <form action="/streepsoft/recuperacion" method="POST" id="pinForm">
+                <input type="hidden" name="_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
                 
                 <div class="pin-container">
                     <input class="pin-input" type="text" maxlength="1" name="pin[]" inputmode="numeric" pattern="[0-9]*" required>
@@ -28,15 +37,18 @@
                     <input class="pin-input" type="text" maxlength="1" name="pin[]" inputmode="numeric" pattern="[0-9]*" required>
                     <input class="pin-input" type="text" maxlength="1" name="pin[]" inputmode="numeric" pattern="[0-9]*" required>
                     <input class="pin-input" type="text" maxlength="1" name="pin[]" inputmode="numeric" pattern="[0-9]*" required>
+                    <input class="pin-input" type="text" maxlength="1" name="pin[]" inputmode="numeric" pattern="[0-9]*" required>
                 </div>
 
-                <input type="hidden" name="usuario" value="<?=  $_GET['usuario'] ?? ''  ?>">
+                <?php if (!empty($mensajeRecuperacion)): ?><p role="status" style="color:#f5c400; text-align:center; font-size: 10px; "><?= htmlspecialchars($mensajeRecuperacion, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
 
                 <button class="buttonRecover" type="submit" name="verificar_pin">Verificar</button>
             </form>
             
-            <a href="/streepsoft/app/views/auth/logincorreo.php">volver</a>
-
+            <div class="link">
+                <a href="/streepsoft/recuperacion">cancelar</a>
+            </div>
+        
         </div>
     </div>
 
@@ -81,6 +93,7 @@
         </script>
 
     <?php endif; ?>
+
     <script src="/streepsoft/public/js/login/verify.js"></script>
 </body>
 </html>

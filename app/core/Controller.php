@@ -54,6 +54,23 @@ class Controller
         return hash_equals($_SESSION['csrf_token'], $token);
     }
 
+    /**
+     * RQNF014: guarda una acción en "Actividad reciente" (tabla actividad, con fecha y hora).
+     * Si falla, solo se anota en el registro de errores: nunca detiene la acción principal.
+     */
+    protected function registrarActividad(string $descripcion, ?int $idUsuario = null): void
+    {
+        $idUsuario = $idUsuario ?? Auth::id();
+        if (!$idUsuario || !isset($this->pdo)) {
+            return;
+        }
+        try {
+            (new Actividad($this->pdo))->registrar($idUsuario, mb_substr($descripcion, 0, 150));
+        } catch (Throwable $e) {
+            error_log('registrarActividad: ' . $e->getMessage());
+        }
+    }
+
     /* Retorna datos como json (para APIs) */
     protected function json(array $data, int $statusCode = 200): void
     {

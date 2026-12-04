@@ -14,8 +14,14 @@ class Auth {
     // Registar un usuario
     public static function login(array $datos): void
     {
+        if (!session_regenerate_id(true)) {
+            throw new RuntimeException('No se pudo renovar la sesion');
+        }
+        unset($_SESSION['csrf_token'], $_SESSION['recovery_user'], $_SESSION['recovery_grant'], $_SESSION['recovery_challenge'], $_SESSION['recovery_until']);
+        $_SESSION['quick_password'] = isset($datos['contrasena']) ? hash('sha256', $datos['contrasena']) : '';
         $_SESSION['usuario'] = [
             'id' => $datos['id'] ?? null,
+            'nombre_completo' => $datos['nombre_completo'] ?? null,
             'usuario' => $datos['usuario'] ?? null,
             'email' => $datos['email'] ?? null,
             'rol' => $datos['rol'] ?? 'usuario'
@@ -52,35 +58,48 @@ class Auth {
     }
 
 
+    public static function expireCookie(string $name): void
+    {
+        $params = session_get_cookie_params();
+        setcookie($name, '', [
+            'expires' => time() - 3600, 'path' => $params['path'],
+            'domain' => $params['domain'], 'secure' => $params['secure'],
+            'httponly' => true, 'samesite' => 'Strict'
+        ]);
+        unset($_COOKIE[$name]);
+    }
+
     // cerrar la session completamente
     public static function logout(): void
     {
-        
         $nombre = self::nombre();
 
-        // Limpiar sesión
+        // Limpiar quick_login de sesión si existe
+        if (isset($_SESSION['quick_login'])) {
+            unset($_SESSION['quick_login']);
+        }
+
+        // Establecer cookie de logout manual (5 minutos)
+        self::expireCookie('logout_manual');
+
+        // Limpiar cookie de quick_login_data (si existe)
+        self::expireCookie('quick_login_data');
+        self::expireCookie('streepsoft_quick_token');
+
+        // Destruir sesión
         $_SESSION = [];
         session_destroy();
 
-        // Limpiar cookie
-        if (ini_get("session.use_cokies")) {
-            $params = session_get_cookie_params();
-            setcookie(
-                session_name(),
-                '',
-                time() - 42000,
-                $params["path"],
-                $params["domain"],
-                $params["secure"],
-                $params["httponly"]
-            );
+        // Limpiar PHPSESSID
+        if (ini_get("session.use_cookies")) {
+            self::expireCookie(session_name());
         }
 
-        // Headers para evitar cache
-        header("Cache-control: no-store, no-cache, must-revalidate, max-age=0");
-        header("Pragma: no-cache");
+        error_log("Logout manual: $nombre - Cookies limpiadas");
         
-        error_log("Logout: $nombre");
+        // Headers anti-caché
+        header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+        header("Pragma: no-cache");
     }
 
     // Verificar si es administrardor

@@ -1,9 +1,10 @@
 <?php
 
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'streepsoft');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+$local = is_file(__DIR__.'/database.local.php') ? require __DIR__.'/database.local.php' : [];
+define('DB_HOST', $local['host'] ?? 'localhost');
+define('DB_NAME', $local['name'] ?? 'streepsoft');
+define('DB_USER', $local['user'] ?? 'root');
+define('DB_PASS', $local['password'] ?? '');
 define('DB_CHARSET', 'utf8mb4');
 
 try {
@@ -19,7 +20,10 @@ try {
     $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
 
 } catch(PDOException $e) {
-    die("Error de conexión: " . $e->getMessage());
+    // Si la BD falla, mostrar error 503
+    http_response_code(503);
+    require_once __DIR__ . '/../app/views/errores/503.php';
+    exit;
 }
 
 

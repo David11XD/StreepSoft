@@ -1,57 +1,20 @@
 <?php
 declare(strict_types=1);
-
-/**
- * QuickLoginController - Inicio rápido (sin credenciales)
- */
 class QuickLoginController extends Controller
 {
-    /**
-     * Realizar quick login
-     */
     public function quickLogin(): void
     {
-        // Verificar que sea POST
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            $this->redirect('/streepsoft/');
+        if (Auth::check()) $this->redirect('/streepsoft/dashboard');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !is_string($_POST['_token'] ?? null) || !$this->validateCSRFToken($_POST['_token'])) {
+            http_response_code(403); exit;
         }
-
-        // Verificar CSRF
-        if (!$this->validateCSRFToken($_POST['_token'] ?? '')) {
-            $this->redirect('/streepsoft/?error=csrf');
-        }
-
-        // Verificar que quick login está disponible
-        if (!SessionTimeout::isQuickLoginAvailable()) {
-            $this->redirect('/streepsoft/?error=quickLoginExpired');
-        }
-
-        // Obtener datos del quick login
-        $quickLoginData = SessionTimeout::getQuickLoginData();
-
-        if (!$quickLoginData) {
-            $this->redirect('/streepsoft/?error=noQuickLoginData');
-        }
-
-        // Obtener usuario de la BD
-        $usuarioModel = new Usuario($this->pdo);
-        $usuario = $usuarioModel->obtenerporusuario($quickLoginData['usuario']);
-
-        if (!$usuario) {
-            $this->redirect('/streepsoft/?error=usuarioNoEncontrado');
-        }
-
-        // Registrar en sesión
-        Auth::login($usuario);
+        $user = QuickLogin::consume($this->pdo);
+        QuickLogin::revoke($this->pdo);
+        if (!$user) $this->redirect('/streepsoft/login?error=quickLoginExpired');
+        Auth::login($user);
+        
         $_SESSION['last_activity'] = time();
-
-        // Limpiar quick login
-        SessionTimeout::clearQuickLogin();
-
-        // Log
-        error_log("Quick login exitoso: {$usuario['usuario']}");
-
-        // Redirigir al dashboard
+        $this->registrarActividad('Inició sesión con inicio rápido');
         $this->redirect('/streepsoft/dashboard');
     }
 }

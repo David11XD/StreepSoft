@@ -1,8 +1,17 @@
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteBase /streepsoft/
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} !^public/
-    RewriteRule ^(.*)$ public/index.php [QSA,L]
-</IfModule>
+# Apache 2.4: denegar antes de servir archivos reales.
+Options -Indexes
+AddDefaultCharset UTF-8
+<FilesMatch "(?i)(^\.|\.(?:sql|log|ini|bak|old|zip|tar|gz|phar|conf|dist)$|^composer\.(?:json|lock)$)">
+    Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteBase /streepsoft/
+RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,END]
+RewriteRule ^(?:app|config|cron|database|logs|scripts|storage|vendor)(?:/|$) - [F,END,NC]
+RewriteRule ^public/sql(?:/|$) - [F,END,NC]
+# Las fotos privadas pasan por el controlador de autenticacion existente.
+RewriteRule ^public/Image/(jugadores|instructores|admins)/([A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))$ public/index.php?url=foto-privada/$1/$2 [END,NC]
+RewriteRule ^public/Image/(jugadores|instructores|admins)(?:/|$) - [F,END,NC]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ public/index.php?url=$1 [QSA,L]

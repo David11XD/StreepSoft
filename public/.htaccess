@@ -1,0 +1,12 @@
+Options -Indexes
+<FilesMatch "(?i)(^\.|\.(?:sql|log|ini|bak|old|zip|tar|gz|phar|conf|dist)$|^composer\.(?:json|lock)$)">
+    Require all denied
+</FilesMatch>
+RewriteEngine On
+RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,END]
+RewriteRule ^sql(?:/|$) - [F,END,NC]
+RewriteRule ^Image/(jugadores|instructores|admins)/([A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))$ index.php?url=foto-privada/$1/$2 [END,NC]
+RewriteRule ^Image/(jugadores|instructores|admins)(?:/|$) - [F,END,NC]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
