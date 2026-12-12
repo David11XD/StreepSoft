@@ -23,7 +23,8 @@
         function formatMonto(value) {
             const number = Number(value);
             if (Number.isNaN(number)) return '0.00';
-            return number.toLocaleString('es-ES', {
+            return number.toLocaleString('es-CO', {
+                useGrouping: true,
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             });

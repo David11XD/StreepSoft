@@ -2,11 +2,7 @@
 $anioActivo = (int) $anioActivo;
 $anioAnterior = $anioActivo - 1;
 $anioProximo = $anioActivo + 1;
-// $158.3M para millones; $2.239.000 para valores menores.
 $dineroCorto = static function (float $valor): string {
-    if ($valor >= 1000000) {
-        return '$' . rtrim(rtrim(number_format($valor / 1000000, 1, '.', ''), '0'), '.') . 'M';
-    }
     return '$' . number_format($valor, 0, ',', '.');
 };
 ?>
@@ -51,7 +47,7 @@ $dineroCorto = static function (float $valor): string {
                     <h3 class="tarjeta-ciclo-anio"><?= $anioAnterior ?></h3>
                     <div class="tarjeta-ciclo-dato">
                         <span>Alumnos activos</span>
-                        <strong><?= $cicloAnterior ? (int) $cicloAnterior['alumnos_migrados'] : '–' ?></strong>
+                        <strong><?= $cicloAnterior ? number_format((int) $cicloAnterior['alumnos_migrados'], 0, ',', '.') : '–' ?></strong>
                     </div>
                     <div class="tarjeta-ciclo-dato">
                         <span>Recaudado</span>
@@ -72,7 +68,7 @@ $dineroCorto = static function (float $valor): string {
                     <h3 class="tarjeta-ciclo-anio"><?= $anioActivo ?></h3>
                     <div class="tarjeta-ciclo-dato">
                         <span>Alumnos activos</span>
-                        <strong><?= (int) $activos ?></strong>
+                        <strong><?= number_format((int) $activos, 0, ',', '.') ?></strong>
                     </div>
                     <div class="tarjeta-ciclo-dato">
                         <span>Recaudado</span>
@@ -93,7 +89,7 @@ $dineroCorto = static function (float $valor): string {
                     </div>
                     <div class="tarjeta-ciclo-dato">
                         <span>Alumnos que migrarán</span>
-                        <strong>~<?= (int) $activos ?> activos</strong>
+                        <strong>~<?= number_format((int) $activos, 0, ',', '.') ?> activos</strong>
                     </div>
                 </div>
 
@@ -191,7 +187,7 @@ $dineroCorto = static function (float $valor): string {
                     <div class="resumen-confirmacion">
                         <div class="resumen-item">
                             <span class="resumen-etiqueta">Jugadores a migrar</span>
-                            <strong><?= (int) $activos ?></strong>
+                            <strong><?= number_format((int) $activos, 0, ',', '.') ?></strong>
                         </div>
                         <div class="resumen-item">
                             <span class="resumen-etiqueta">Recaudado en <?= $anioActivo ?></span>
@@ -200,7 +196,7 @@ $dineroCorto = static function (float $valor): string {
                     </div>
 
                     <ul class="lista-checks">
-                        <li><i class="fi fi-rr-check"></i> Los <?= (int) $activos ?> jugadores activos pasarán al ciclo <?= $anioProximo ?>.</li>
+                        <li><i class="fi fi-rr-check"></i> Los <?= number_format((int) $activos, 0, ',', '.') ?> jugadores activos pasarán al ciclo <?= $anioProximo ?>.</li>
                         <li><i class="fi fi-rr-check"></i> Los jugadores inactivos no quedarán vinculados al nuevo ciclo.</li>
                         <li><i class="fi fi-rr-check"></i> No se crean ni se modifican deudas ni pagos.</li>
                         <li><i class="fi fi-rr-check"></i> El historial de <?= $anioActivo ?> quedará disponible en solo lectura.</li>
@@ -223,7 +219,7 @@ $dineroCorto = static function (float $valor): string {
                         </div>
                         <div class="resumen-item">
                             <span class="resumen-etiqueta">Jugadores a migrar</span>
-                            <strong><?= (int) $activos ?></strong>
+                            <strong><?= number_format((int) $activos, 0, ',', '.') ?></strong>
                         </div>
                     </div>
 

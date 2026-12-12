@@ -26,7 +26,7 @@
                     </div>
                     <div class="text-instructor">
                         <h2>Total de Instructores</h2>
-                        <h3><?= $totalInstructores ?></h3>
+                        <h3><?= number_format((int) $totalInstructores, 0, ',', '.') ?></h3>
                         <p>Registrados</p>
                     </div>
                 </div>
@@ -39,7 +39,7 @@
                     </div>
                     <div class="text-instructor">
                         <h2>Activos</h2>
-                        <h3><?= $totalActivos ?></h3>
+                        <h3><?= number_format((int) $totalActivos, 0, ',', '.') ?></h3>
                         <p>Actualmente</p>
                     </div>
                 </div>
@@ -52,7 +52,7 @@
                     </div>
                     <div class="text-instructor">
                         <h2>Inactivos</h2>
-                        <h3><?= $totalInactivos ?></h3>
+                        <h3><?= number_format((int) $totalInactivos, 0, ',', '.') ?></h3>
                         <p>No disponible</p>
                     </div>
                 </div>
@@ -65,7 +65,7 @@
                     </div>
                     <div class="text-instructor">
                         <h2>Jugadores</h2>
-                        <h3><?= $totalJugadoresAsignados ?></h3>
+                        <h3><?= number_format((int) $totalJugadoresAsignados, 0, ',', '.') ?></h3>
                         <p>Asignados</p>
                     </div>
                 </div>

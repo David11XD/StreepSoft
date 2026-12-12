@@ -139,7 +139,7 @@ class HistorialJugadorPdf
             . '<td><span class="etiqueta">Estado</span><span class="valor">' . $e($estado !== '' ? ucfirst($estado) : '-') . '</span></td>'
             . '<td><span class="etiqueta">Generado el</span><span class="valor">' . $e(date('Y-m-d H:i')) . '</span></td>'
             . '</tr><tr>'
-            . '<td><span class="etiqueta">Pagos registrados</span><span class="valor">' . count($filas) . '</span></td>'
+            . '<td><span class="etiqueta">Pagos registrados</span><span class="valor">' . number_format(count($filas), 0, ',', '.') . '</span></td>'
             . '<td><span class="etiqueta">Total pagado</span><span class="valor">' . $e($this->dinero($totalPagado)) . '</span></td>'
             . '<td colspan="2"><span class="etiqueta">Último pago</span><span class="valor">'
             . $e($ultimoPago !== null ? $this->fecha($ultimoPago) : '-') . '</span></td>'
@@ -198,7 +198,7 @@ class HistorialJugadorPdf
     /** Dinero con el mismo formato de la pantalla: $1.250.000 cop */
     private function dinero(float $valor): string
     {
-        return '$' . number_format($valor, 0, ',', '.') . ' cop';
+        return number_format($valor, 0, ',', '.') . ' COP';
     }
 
     /**

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ExportadorAgrupado.php';
+require_once __DIR__ . '/FormatoNumerico.php';
 
 /** Genera los reportes generales con la misma identidad visual del historial de pagos. */
 class PdfExportador implements FormatoExportador, ExportadorAgrupado
@@ -62,7 +63,7 @@ class PdfExportador implements FormatoExportador, ExportadorAgrupado
             foreach ($grupo['filas'] as $fila) {
                 $html .= '<tr>';
                 foreach ($columnas as $indice => $columna) {
-                    $html .= '<td>' . $e($fila[$indice] ?? '') . '</td>';
+                    $html .= '<td>' . $e(FormatoNumerico::celda((string) $columna, $fila[$indice] ?? '')) . '</td>';
                 }
                 $html .= '</tr>';
             }
@@ -139,7 +140,7 @@ class PdfExportador implements FormatoExportador, ExportadorAgrupado
                 foreach ($columnas as $indice => $columna) {
                     $valor = is_array($fila) ? ($fila[$columna] ?? $fila[$indice] ?? '') : '';
                     if (is_array($valor) || is_object($valor)) $valor = '';
-                    $html .= '<td>' . $e($valor) . '</td>';
+                    $html .= '<td>' . $e(FormatoNumerico::celda((string) $columna, $valor)) . '</td>';
                 }
                 $html .= '</tr>';
             }

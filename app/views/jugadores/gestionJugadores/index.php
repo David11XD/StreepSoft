@@ -100,7 +100,7 @@ $pct = fn($n) => $totalAlumnos > 0 ? round($n / $totalAlumnos * 100, 1) : 0;
                         </div>
                     </div>
                     <div class="text-alumno">
-                        <h2><?= $totalAlumnos ?></h2>
+                        <h2><?= number_format((int) $totalAlumnos, 0, ',', '.') ?></h2>
                         <h3>Total de Alumnos</h3>
                         <p>esta temporada</p>
                     </div>
@@ -113,7 +113,7 @@ $pct = fn($n) => $totalAlumnos > 0 ? round($n / $totalAlumnos * 100, 1) : 0;
                         </div>
                     </div>
                     <div class="text-alumno">
-                        <h2><?= $totalActivos ?></h2>
+                        <h2><?= number_format((int) $totalActivos, 0, ',', '.') ?></h2>
                         <h3>Activos</h3>
                         <p><?= $pct($totalActivos) ?>% del total</p>
                     </div>
@@ -126,7 +126,7 @@ $pct = fn($n) => $totalAlumnos > 0 ? round($n / $totalAlumnos * 100, 1) : 0;
                         </div>
                     </div>
                     <div class="text-alumno">
-                        <h2><?= $totalInactivos ?></h2>
+                        <h2><?= number_format((int) $totalInactivos, 0, ',', '.') ?></h2>
                         <h3>Inactivos</h3>
                         <p><?= $pct($totalInactivos) ?>% del total</p>
                     </div>
@@ -139,7 +139,7 @@ $pct = fn($n) => $totalAlumnos > 0 ? round($n / $totalAlumnos * 100, 1) : 0;
                         </div>
                     </div>
                     <div class="text-alumno">
-                        <h2><?= $totalConDeuda ?></h2>
+                        <h2><?= number_format((int) $totalConDeuda, 0, ',', '.') ?></h2>
                         <h3>con deuda</h3>
                         <p><?= $pct($totalConDeuda) ?>% del total</p>
                     </div>
@@ -152,7 +152,7 @@ $pct = fn($n) => $totalAlumnos > 0 ? round($n / $totalAlumnos * 100, 1) : 0;
                         </div>
                     </div>
                     <div class="text-alumno">
-                        <h2><?= $totalVencePronto ?></h2>
+                        <h2><?= number_format((int) $totalVencePronto, 0, ',', '.') ?></h2>
                         <h3>Vence pronto</h3>
                         <p>proximos 30 dias</p>
                     </div>
