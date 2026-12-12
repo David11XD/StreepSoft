@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnSiguientePag.addEventListener('click', () => { paginaActual++; pintarTabla(); });
     cantidadRegistros.addEventListener('change', () => { paginaActual = 1; pintarTabla(); });
 
-    const formatoPesos = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
+    const formatoPesos = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0, useGrouping: true });
 
     function iniciales(nombres, apellidos) {
         const a = (nombres || '').trim().charAt(0);
@@ -327,8 +327,8 @@ document.addEventListener('DOMContentLoaded', () => {
             badgeActivo.classList.toggle('oculto', datos.estado !== 'activo');
             if (datos.estado !== 'sin_datos') {
                 datoRecaudado.textContent = '$' + formatoPesos.format(datos.resumen.recaudado);
-                datoActivos.textContent = datos.resumen.activos;
-                datoAlDia.textContent = datos.resumen.al_dia;
+                datoActivos.textContent = formatoPesos.format(datos.resumen.activos);
+                datoAlDia.textContent = formatoPesos.format(datos.resumen.al_dia);
             }
             jugadoresAnio = datos.jugadores || [];
             llenarCategorias();

@@ -119,7 +119,7 @@ $esc = static fn($valor): string => htmlspecialchars((string) $valor, ENT_QUOTES
                                         $fecha = $jugador['fecha_desactivacion'] ?? null;
                                         $fechaObj = $fecha ? date_create($fecha) : false;
                                     ?>
-                                    <tr data-id="<?= $id ?>" data-meses="<?= $meses ?>" data-estado="<?= $esc($estadoPermitido) ?>">
+                                    <tr data-id="<?= $id ?>" data-meses="<?= number_format((int) $meses, 0, ',', '.') ?>" data-estado="<?= $esc($estadoPermitido) ?>">
                                         <td>
                                             <input type="checkbox"
                                                    class="check-jugador"
@@ -136,7 +136,7 @@ $esc = static fn($valor): string => htmlspecialchars((string) $valor, ENT_QUOTES
                                         </td>
                                         <td><?= $esc($jugador['categoria'] ?? 'Sin categoría') ?></td>
                                         <td><span class="badge-estado badge-<?= $esc($estadoPermitido) ?>"><?= $esc(ucfirst($estadoPermitido)) ?></span></td>
-                                        <td><?= $meses ?> <?= $meses === 1 ? 'mes' : 'meses' ?></td>
+                                        <td><?= number_format((int) $meses, 0, ',', '.') ?> <?= $meses === 1 ? 'mes' : 'meses' ?></td>
                                         <td class="celda-deuda">$<?= number_format((float) ($jugador['deuda'] ?? 0), 0, ',', '.') ?></td>
                                         <td>
                                             <?= $fechaObj ? $fechaObj->format('Y-m-d') : '—' ?>

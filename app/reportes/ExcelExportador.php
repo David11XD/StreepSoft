@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ExportadorAgrupado.php';
+require_once __DIR__ . '/FormatoNumerico.php';
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -255,10 +256,15 @@ class ExcelExportador implements FormatoExportador, ExportadorAgrupado
                     ? $fila[$indice]
                     : '';
 
-                $hoja->setCellValue(
-                    $letra . $filaActual,
-                    $valor
-                );
+                $celda = $letra . $filaActual;
+                if (FormatoNumerico::monetaria((string) $nombre) && is_numeric($valor)) {
+                    $hoja->setCellValue($celda, (float) $valor);
+                    $hoja->getStyle($celda)->getNumberFormat()->setFormatCode('#,##0" COP"');
+                } elseif ($nombre === 'Documentos') {
+                    $hoja->setCellValueExplicit($celda, (string) $valor, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                } else {
+                    $hoja->setCellValue($celda, $valor);
+                }
             }
 
             // Por fila solo el color alterno (gris en las impares); el resto del estilo

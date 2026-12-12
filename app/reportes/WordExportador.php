@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ExportadorAgrupado.php';
+require_once __DIR__ . '/FormatoNumerico.php';
 
 /**
  * WordExportador
@@ -34,7 +35,7 @@ class WordExportador implements FormatoExportador, ExportadorAgrupado
             foreach ($grupo['filas'] as $fila) {
                 $table->addRow();
                 foreach ($columnas as $indice => $columna) {
-                    $table->addCell(2000)->addText((string) ($fila[$indice] ?? ''));
+                    $table->addCell(2000)->addText(FormatoNumerico::celda((string) $columnas[$indice], $fila[$indice] ?? ''));
                 }
             }
             $section->addTextBreak();
@@ -67,8 +68,8 @@ class WordExportador implements FormatoExportador, ExportadorAgrupado
         // Agregar las filas de datos
         foreach ($filas as $fila) {
             $table->addRow();
-            foreach ($fila as $valor) {
-                $table->addCell()->addText((string) $valor);
+            foreach ($fila as $indice => $valor) {
+                $table->addCell()->addText(FormatoNumerico::celda((string) ($columnas[$indice] ?? ''), $valor));
             }
         }
 
