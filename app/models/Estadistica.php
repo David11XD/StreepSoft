@@ -9,30 +9,41 @@ declare(strict_types=1);
  */
 class Estadistica extends Model
 {
+    public function aniosDisponibles(): array
+    {
+        $filas = $this->query("SELECT anio FROM ciclos_anio WHERE estado IN ('activo','cerrado') UNION SELECT YEAR(fecha_pago) AS anio FROM historial_deuda WHERE fecha_pago IS NOT NULL");
+        $anios = [(int) date('Y')];
+        foreach ($filas as $fila) {
+            $anio = (int) $fila['anio'];
+            if ($anio >= 2000 && $anio <= 2200) $anios[] = $anio;
+        }
+        $anios = array_values(array_unique($anios));
+        rsort($anios, SORT_NUMERIC);
+        return $anios;
+    }
+
     public function recaudacionPorMes(?int $anio = null): array
     {
-        $anio = $anio ?? (int) date('Y');
-        $sql = "
-            SELECT MONTH(fecha_pago) AS mes_numero,
-                   SUM(valor_pagado) AS total
-            FROM historial_deuda
-            WHERE YEAR(fecha_pago) = ?
-            GROUP BY MONTH(fecha_pago)
-            ORDER BY MONTH(fecha_pago)
-        ";
-        return $this->query($sql, [$anio]);
+        require_once __DIR__ . '/CicloAnio.php';
+        $ciclos = new CicloAnio($this->pdo);
+        [$filtro, $params] = $ciclos->filtroRecaudo($anio ?? $ciclos->anioActivo());
+        return $this->query('SELECT MONTH(fecha_pago) AS mes_numero, SUM(valor_pagado) AS total FROM historial_deuda WHERE ' . $filtro . ' GROUP BY MONTH(fecha_pago) ORDER BY MONTH(fecha_pago)', $params);
+    }
+
+    /** Consulta alternativa de solo lectura por fecha real de ingreso. */
+    public function recaudacionPorMesCalendario(int $anio): array
+    {
+        return $this->query(
+            'SELECT MONTH(fecha_pago) AS mes_numero, SUM(valor_pagado) AS total FROM historial_deuda WHERE fecha_pago >= ? AND fecha_pago < ? GROUP BY MONTH(fecha_pago) ORDER BY MONTH(fecha_pago)',
+            [sprintf('%04d-01-01', $anio), sprintf('%04d-01-01', $anio + 1)]
+        );
     }
 
     public function recaudacionTotal(?int $anio = null): float
     {
-        $anio = $anio ?? (int) date('Y');
-        $sql = "
-            SELECT COALESCE(SUM(valor_pagado), 0) AS total
-            FROM historial_deuda
-            WHERE YEAR(fecha_pago) = ?
-        ";
-        $resultado = $this->queryOne($sql, [$anio]);
-        return (float) ($resultado['total'] ?? 0);
+        require_once __DIR__ . '/CicloAnio.php';
+        $ciclos = new CicloAnio($this->pdo);
+        return $ciclos->recaudado($anio ?? $ciclos->anioActivo());
     }
 
     public function recaudacionMesActual(): float
@@ -80,41 +91,28 @@ class Estadistica extends Model
 
     public function jugadoresConDeuda(): int
     {
-        $sql = "
-            SELECT COUNT(DISTINCT d.id_jugadores) AS total
-            FROM deudas d
-            INNER JOIN jugadores j ON j.id_jugadores = d.id_jugadores
-            WHERE j.estado = 'activo'
-              AND d.pago IN ('pendiente', 'mora')
-        ";
-        $resultado = $this->queryOne($sql);
-        return (int) ($resultado['total'] ?? 0);
+        return $this->contarJugadoresConEstado(['pendiente', 'mora']);
     }
 
     public function jugadoresEnMora(): int
     {
-        $sql = "
-            SELECT COUNT(DISTINCT d.id_jugadores) AS total
-            FROM deudas d
-            INNER JOIN jugadores j ON j.id_jugadores = d.id_jugadores
-            WHERE j.estado = 'activo'
-              AND d.pago = 'mora'
-        ";
-        $resultado = $this->queryOne($sql);
-        return (int) ($resultado['total'] ?? 0);
+        return $this->contarJugadoresConEstado(['mora']);
+    }
+
+    private function contarJugadoresConEstado(array $estados): int
+    {
+        $jugadores = [];
+        foreach ((new Deuda($this->pdo))->obtenerTodasConEstado() as $fila) {
+            if ($fila['estado_jugador'] === 'activo' && in_array($fila['estado_visual'], $estados, true)) {
+                $jugadores[(int) $fila['id_jugadores']] = true;
+            }
+        }
+        return count($jugadores);
     }
 
     public function deudaTotal(): float
     {
-        $sql = "
-            SELECT COALESCE(SUM(d.totalidad - COALESCE(d.valor_pagado, 0)), 0) AS total
-            FROM deudas d
-            INNER JOIN jugadores j ON j.id_jugadores = d.id_jugadores
-            WHERE j.estado = 'activo'
-              AND d.pago IN ('pendiente', 'mora')
-        ";
-        $resultado = $this->queryOne($sql);
-        return (float) ($resultado['total'] ?? 0);
+        return (float) (new Deuda($this->pdo))->obtenerResumen()['total_general'];
     }
 
     public function totalInstructoresActivos(): int

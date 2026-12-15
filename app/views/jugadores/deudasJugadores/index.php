@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gestión de Alumnos</title>
-    <link rel="stylesheet" href="/streepsoft/public/css/jugadores/tablePagos.css?v=20261204-2" />
+    <link rel="stylesheet" href="/streepsoft/public/css/jugadores/tablePagos.css?v=20261213-f5" />
     <link rel="shortcut icon" href="/streepsoft/public/assets/img/logofavi.ico" type="image/x-icon">
 </head>
 <body>
@@ -25,8 +25,8 @@
                     </div>
                     <div class="text-alumno">
                         <h2>$<?= number_format((float) $resumen['total_general'], 0, ',', '.') ?> cop</h2>
-                        <h3>Total de Pagos</h3>
-                        <p><?= (int) $resumen['total_alumnos'] ?> alumnos</p>
+                        <h3 title="Saldo pendiente y en mora; no incluye mensualidades vigentes">Total de Pagos</h3>
+                        <p><?= (int) $resumen['total_alumnos'] ?> alumnos con deuda</p>
                     </div>
                 </div>
 
@@ -90,7 +90,7 @@
 
             <div class="card-otp">
                 <div class="card-options">
-                    <div class="card-one">
+                    <div class="card-one">  
                         <div class="card-buscar">
                             <div class="buscar">
                                 <button aria-label="Buscar">
@@ -181,8 +181,12 @@
                                     </label>
                                 </div>
                             </div>
-
                         </div>
+                        
+                    </div>
+
+                    <div class="card-two">
+                        <a class="btn-anticipo" id="abrirAnticipo" aria-haspopup="dialog" aria-controls="modalAnticipo" href="/streepsoft/deudas/anticipos">Registrar anticipo</a>
                     </div>
                 </div>
             </div>
@@ -292,8 +296,9 @@
                                             $valorTotalDeuda = $valorMatricula + $valorMensualidad;
                                         ?>
                                         <div class="table-text">
-                                            <h3>$<?= number_format($valorTotalDeuda, 0, ',', '.') ?></h3>
-                                            <p>Matrícula $<?= number_format($valorMatricula, 0, ',', '.') ?> + Mensualidad $<?= number_format($valorMensualidad, 0, ',', '.') ?></p>
+                                            <h3><?= !empty($deuda['solo_vigencia']) ? 'Por generar' : '$' . number_format($valorTotalDeuda, 0, ',', '.') ?></h3>
+                                            <?php if (!empty($deuda['solo_vigencia'])): ?><p><?= (int)$deuda['anio'] > (int)date('Y') ? 'El importe se verá reflejado el 1 de enero de ' . (int)$deuda['anio'] . '.' : 'Pendiente de generación de la obligación.' ?></p><?php endif; ?>
+                                            <?php if (empty($deuda['solo_vigencia'])): ?><p>Matrícula $<?= number_format($valorMatricula, 0, ',', '.') ?> + Mensualidad $<?= number_format($valorMensualidad, 0, ',', '.') ?></p><?php endif; ?>
                                         </div>
                                     </td>
                                     <td>
@@ -315,6 +320,9 @@
                                     <td>
                                         <div class="table-text">
                                             <h3><?= htmlspecialchars($fechaPagoFmt) ?></h3>
+                                            <?php if (!empty($deuda['anticipo_hasta'])): ?>
+                                                <p>Anticipo realizado hasta el <?= htmlspecialchars(date('d/m/Y', strtotime($deuda['anticipo_hasta']))) ?>.</p>
+                                            <?php endif; ?>
                                             <?php if (!empty($deuda['advertencia_texto'])): ?>
                                                 <p class="<?= $advertenciaClase ?>"><?= htmlspecialchars($deuda['advertencia_texto']) ?></p>
                                             <?php endif; ?>        
@@ -333,7 +341,7 @@
                                                         pagado 
                                                     </button>
                                                 </div>
-                                            <?php elseif (($estado ?? '') === 'vigente'): ?>
+                                            <?php elseif (!empty($deuda['solo_vigencia']) || ($estado ?? '') === 'vigente'): ?>
                                                 <div class="Registro-pago-pagado">
                                                     <button
                                                         class="btn-pago-vigente"
@@ -341,7 +349,7 @@
                                                         disabled
                                                         title="Este pago está vigente. El botón se activará cuando el estado cambie a Pendiente o Mora."
                                                         aria-label="Registrar pago: disponible cuando el estado sea Pendiente o Mora">
-                                                        Registrar pago
+                                                        Pagado
                                                     </button>
                                                 </div>
                                             <?php else: ?>
@@ -425,7 +433,15 @@
 
 
 
-    <script src="/streepsoft/public/js/Jugadores/tapagos.js?v=20261203-1"></script>
+    <dialog id="modalAnticipo" class="modal-anticipo" aria-labelledby="tituloModalAnticipo">
+        <div class="modal-anticipo-cabecera">
+            <h2 id="tituloModalAnticipo">Registrar anticipo</h2>
+            <button type="button" id="cerrarAnticipo" aria-label="Cerrar modal">&times;</button>
+        </div>
+        <iframe id="contenidoAnticipo" title="Formulario de pago adelantado"></iframe>
+    </dialog>
+    <script src="/streepsoft/public/js/nuevo/modalAnticipo.js?v=1"></script>
+    <script src="/streepsoft/public/js/jugadores/tapagos.js?v=20261215-3"></script>
     <script type="module" src="/streepsoft/public/js/nav/export.js?v=20261204-1"></script>
     <script src="/streepsoft/public/js/dashboard/dashboard.js"></script>
 </body>

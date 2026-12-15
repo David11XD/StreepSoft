@@ -184,22 +184,9 @@ class HistorialDeuda extends Model
      */
     public function totalRecaudadoDelAnio(?int $anio = null): float
     {
-        $anio = $anio ?? (int) date('Y');
-        if ($anio < 2000 || $anio > 2100) {
-            throw new InvalidArgumentException('Año de recaudo no válido.');
-        }
-
-        $sql = "
-            SELECT COALESCE(SUM(valor_pagado), 0) AS total
-            FROM historial_deuda
-            WHERE fecha_pago >= ? AND fecha_pago < ?
-        ";
-
-        $desde = sprintf('%04d-01-01', $anio);
-        $hasta = sprintf('%04d-01-01', $anio + 1);
-        $fila = $this->queryOne($sql, [$desde, $hasta]);
-
-        return (float) ($fila['total'] ?? 0);
+        require_once __DIR__ . '/CicloAnio.php';
+        $ciclos = new CicloAnio($this->pdo);
+        return $ciclos->recaudado($anio ?? $ciclos->anioActivo());
     }
 
     /** Total recaudado por la academia (histórico completo, no solo el ciclo actual) */

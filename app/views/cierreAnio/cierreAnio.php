@@ -12,7 +12,7 @@ $dineroCorto = static function (float $valor): string {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/streepsoft/public/css/cierreAnio/cierreAnio.css?v=20261204-4">
+    <link rel="stylesheet" href="/streepsoft/public/css/cierreAnio/cierreAnio.css?v=20261214-8">
     <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/2.6.0/uicons-regular-rounded/css/uicons-regular-rounded.css">
     <link rel="shortcut icon" href="/streepsoft/public/assets/img/logofavi.ico" type="image/x-icon">
     <title>Cierre y Apertura de Año | Streepsoft</title>
@@ -116,12 +116,10 @@ $dineroCorto = static function (float $valor): string {
 
             <div class="panel-accion panel-toggle">
                 <div class="panel-accion-texto">
-                    <h3>Generación automática al iniciar el año</h3>
-                    <p>Si se activa, cuando empiece un año nuevo (después del 1 de enero) el sistema hará
-                        automáticamente el cierre del año anterior la primera vez que se ingrese a esta pantalla,
-                        sin necesidad de que el administrador lo haga manualmente.</p>
+                    <h3>Cierre obligatorio al iniciar el año</h3>
+                    <p>El cierre manual está disponible desde el 1 de diciembre. Desde el 1 de enero el cierre pendiente es obligatorio, independientemente de la configuración anterior. La tarea programada o el acceso a Deudas o Cierre de año ejecutará la transición.</p>
                 </div>
-                <div class="toggle-wrapper">
+                <div class="toggle-wrapper" hidden>
                     <span class="toggle-estado" id="toggle-estado-texto"><?= $generacionAutomatica ? 'Activado' : 'Desactivado' ?></span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="toggle-generacion-auto" aria-label="Generación automática al iniciar el año"<?= $generacionAutomatica ? ' checked' : '' ?>>
@@ -281,6 +279,12 @@ $dineroCorto = static function (float $valor): string {
                     </div>
                 </div>
 
+                <p id="historialFechaCierre"></p>
+                <section class="historial-seccion-aldia">
+                    <h3 class="historial-seccion-titulo"><i class="fi fi-rr-check-circle" aria-hidden="true"></i> Jugadores sin deuda exigible</h3>
+                    <ul id="historialListaAlDia" aria-live="polite"></ul>
+                </section>
+                <h3 class="historial-seccion-titulo historial-titulo-tabla">Todos los jugadores que pasan al siguiente ciclo</h3>
                 <div class="historial-filtros">
                     <div class="campo-busqueda">
                         <i class="fi fi-rr-search"></i>
@@ -294,7 +298,7 @@ $dineroCorto = static function (float $valor): string {
                     <select id="filtroEstadoHistorial" aria-label="Filtrar por estado">
                         <option value="todo">Todos los estados</option>
                         <option value="activo">Activo</option>
-                        <option value="inactivo">Inactivo</option>
+                        
                     </select>
                 </div>
 
@@ -306,7 +310,7 @@ $dineroCorto = static function (float $valor): string {
                                 <th>Alumno</th>
                                 <th>Categoría</th>
                                 <th>Instructor</th>
-                                <th>Estado</th>
+                                <th>Estado</th><th>Saldo exigible</th><th>Anticipos</th>
                             </tr>
                         </thead>
                         <tbody id="historialCuerpo"></tbody>
@@ -361,7 +365,7 @@ $dineroCorto = static function (float $valor): string {
     </script>
     <script src="/streepsoft/public/js/dashboard/dashboard.js"></script>
     <script type="module" src="/streepsoft/public/js/nav/export.js?v=20261204-1"></script>
-    <script src="/streepsoft/public/js/cierreAnio/cierreAnio.js?v=20261204-5"></script>
+    <script src="/streepsoft/public/js/cierreAnio/cierreAnio.js?v=20261214-8"></script>
 </body>
 
 </html>

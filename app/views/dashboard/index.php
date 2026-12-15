@@ -94,6 +94,7 @@
                             </div>
                         </div>
 
+                        <p id="avisoIngresos" hidden role="status" style="color:#D4AF37;font-size:12px;margin:8px 16px;"></p>
                         <div class="card-etd">
                             <canvas id="ingresosChart"></canvas>
                         </div>
@@ -245,6 +246,8 @@
                 JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
             ) ?: '{}' ?>;
 
+            window.DASHBOARD_AVISOS_INGRESOS = <?= json_encode((object) ($avisosIngresos ?? []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}' ?>;
+
             // Jugadores activos por instructor y categoría (tarjeta "Instructores"),
             // consultados por DashboardController desde Estadistica.
             window.DASHBOARD_INSTRUCTORES = <?= json_encode(
@@ -252,7 +255,7 @@
                 JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
             ) ?: '[]' ?>;
         </script>
-        <script src="/streepsoft/public/js/dashboard/estadistica.js?v=20261030-2"></script>
+        <script src="/streepsoft/public/js/dashboard/estadistica.js?v=20261215-3"></script>
         <script src="/streepsoft/public/js/dashboard/grafica.js?v=20261123-1"></script>
         <script type="module" src="/streepsoft/public/js/nav/export.js?v=20261204-1"></script>
         <script src="/streepsoft/public/js/timer/time.js"></script>
