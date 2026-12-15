@@ -1,41 +1,42 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
 @import url('../hamburguesa/hamburguer.css');
 
-*{
+* {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
 body {
-    background-color: #000000; /* Fondo general oscuro acorde al diseño */
+    background-color: #000000;
+    /* Fondo general oscuro acorde al diseño */
     font-family: "Poppins", sans-serif;
     padding: 0px 3px 2px;
 }
 
-.card-pagos{
+.card-pagos {
     width: 100%;
 }
 
-.card-text{
+.card-text {
     width: 100%;
     padding: 12px 12px 22px;
 }
 
-.text-pagos{
+.text-pagos {
     margin: 12px;
     padding: 12px 12px 22px;
     border-bottom: 1px solid #D09E10;
 }
 
-.text-pagos h2{
+.text-pagos h2 {
     font-family: "Poppins", sans-serif;
     font-weight: 600;
     font-size: 30px;
     color: white;
 }
 
-.text-pagos p{
+.text-pagos p {
     font-family: "Poppins", sans-serif;
     font-weight: 300;
     font-size: 20px;
@@ -44,7 +45,7 @@ body {
     top: 10px;
 }
 
-.card-detalle-pago{
+.card-detalle-pago {
     display: flex;
     flex-direction: row;
     gap: 20px;
@@ -52,26 +53,26 @@ body {
     margin-top: -15px;
 }
 
-.card-registro-pago{
+.card-registro-pago {
     width: 50%;
     height: auto;
     background: #212020;
     border-radius: 5px;
 }
 
-.detalle-pago{
+.detalle-pago {
     margin-top: 3px;
     padding: 3px 12px;
 }
 
-.text-detalle-pago h2{
+.text-detalle-pago h2 {
     font-family: "Poppins", sans-serif;
     font-weight: 300;
     font-size: 17px;
     color: #D9D9D9;
 }
 
-.text-info-pagos{
+.text-info-pagos {
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -80,19 +81,19 @@ body {
 }
 
 .info-pagos,
-.text-total{
+.text-total {
     display: flex;
     flex-direction: row;
 }
 
-.info-pagos h3{
+.info-pagos h3 {
     color: #4C534B;
     font-family: "Poppins", sans-serif;
     font-size: 15px;
     font-weight: 300;
 }
 
-.info-pagos p{
+.info-pagos p {
     color: white;
     font-family: "Poppins", sans-serif;
     font-size: 13px;
@@ -100,14 +101,14 @@ body {
     margin-left: auto;
 }
 
-.text-total h1{
+.text-total h1 {
     font-family: "Poppins", sans-serif;
     font-size: 18px;
     font-weight: 400;
     color: #ffff;
-} 
+}
 
-.text-total p{
+.text-total p {
     color: white;
     font-family: "Poppins", sans-serif;
     font-size: 19px;
@@ -115,33 +116,33 @@ body {
     margin-left: auto;
 }
 
-.card-seleccion{
+.card-seleccion {
     width: 50%;
     height: 290px;
     border-radius: 5px;
 }
 
-.card-registros{
+.card-registros {
     display: flex;
     flex-direction: column;
     padding: 2px 10px;
 }
 
-.registro p{
+.registro p {
     font-family: "Poppins", sans-serif;
     font-size: 17px;
     font-weight: 300;
     color: #D9D9D9;
 }
 
-.card-info{
+.card-info {
     background: #282727;
     border-radius: 12px;
     width: 100%;
     height: 30px;
 }
 
-.input-pago{
+.input-pago {
     width: 100%;
     height: 30px;
     border-radius: 12px;
@@ -155,13 +156,13 @@ body {
     background: transparent;
 }
 
-.input-pago::placeholder{
+.input-pago::placeholder {
     font-size: 16px;
     font-weight: 500;
     color: #FFFFFF;
 }
 
-.select-tipo{
+.select-tipo {
     width: 100%;
     height: 30px;
     display: flex;
@@ -173,7 +174,7 @@ body {
     padding: 0px 12px;
 }
 
-.select-tipo select{
+.select-tipo select {
     flex: 1;
     border: none;
     outline: none;
@@ -184,7 +185,7 @@ body {
     color: #FFFFFF;
 }
 
-.select-tipo label{
+.select-tipo label {
     width: 30px;
     height: 100%;
     display: flex;
@@ -192,38 +193,40 @@ body {
     align-items: center;
 }
 
-select, ::picker(select){
+select,
+::picker(select) {
     appearance: base-select;
 }
 
-select{
+select {
     background: #010101;
     padding: 4px;
     font-size: 14px;
     border-radius: 5px;
 }
 
-::picker(select){
+::picker(select) {
     background: #000000;
     color: #ffff;
     border: none;
     border-radius: 5px;
 }
 
-select option{
+select option {
     padding: 5px;
 }
 
-select option:hover, select option:checked{
+select option:hover,
+select option:checked {
     background: #D09E10;
 }
 
-.card-guardar{
+.card-guardar {
     width: 100%;
     padding: 28px 24px 22px;
 }
 
-.card-g-pago{
+.card-g-pago {
     width: 100%;
     height: 100px;
     border-top: 1px solid #D09E10;
@@ -231,12 +234,12 @@ select option:hover, select option:checked{
     gap: 12px;
 }
 
-.btn-cancelar{
+.btn-cancelar {
     margin-top: 22px;
     margin-left: auto;
 }
 
-.btn-cancelar button{
+.btn-cancelar button {
     width: 100px;
     height: 40px;
     display: flex;
@@ -250,11 +253,11 @@ select option:hover, select option:checked{
     color: #FFFFFF;
 }
 
-.btn-aceptar{
+.btn-aceptar {
     margin-top: 22px;
 }
 
-.btn-aceptar button{
+.btn-aceptar button {
     width: 130px;
     height: 40px;
     display: flex;
@@ -290,4 +293,143 @@ select option:hover, select option:checked{
     .text-total {
         gap: 10px;
     }
+}
+
+/* Pagos adelantados: mismos colores y tipografia del formulario existente. */
+.anticipo-panel {
+    max-width: 960px;
+    margin: 24px auto;
+    padding: 16px;
+    color: #eee;
+    display: grid;
+    gap: 16px;
+    font-family: Poppins, sans-serif
+}
+
+.anticipo-panel header {
+    border-bottom: 1px solid #D09E10;
+    padding-bottom: 16px
+}
+
+.anticipo-panel h1 {
+    font-size: 26px;
+    margin: 12px 0
+}
+
+.anticipo-panel h2 {
+    font-size: 18px;
+    margin-bottom: 12px
+}
+
+.anticipo-panel a {
+    color: #D09E10
+}
+
+.anticipo-card {
+    background: #212020;
+    border-radius: 8px;
+    padding: 20px;
+    display: grid;
+    gap: 14px
+}
+
+.anticipo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    align-items: end
+}
+
+.anticipo-panel label {
+    display: grid;
+    gap: 6px;
+    font-size: 14px
+}
+
+.anticipo-panel select,
+.anticipo-panel input[type=number] {
+    width: 100%;
+    padding: 10px;
+    background: #303030;
+    color: white;
+    border: 1px solid #666;
+    border-radius: 5px;
+    font: inherit
+}
+
+.anticipo-panel button {
+    background: #D09E10;
+    color: #171717;
+    border: 0;
+    border-radius: 5px;
+    padding: 11px 16px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer
+}
+
+.anticipo-panel button:hover {
+    background: #FFE000
+}
+
+.anticipo-tabla {
+    overflow-x: auto
+}
+
+.anticipo-tabla table {
+    width: 100%;
+    border-collapse: collapse;
+    white-space: nowrap
+}
+
+.anticipo-tabla th,
+.anticipo-tabla td {
+    padding: 10px;
+    text-align: left;
+    border-bottom: 1px solid #444
+}
+
+.anticipo-total strong {
+    color: #D09E10;
+    font-size: 22px
+}
+
+.anticipo-panel .anticipo-confirmar {
+    display: flex;
+    align-items: center;
+    gap: 8px
+}
+
+.anticipo-error {
+    color: #ff9999
+}
+
+.anticipo-ok {
+    color: #a3e6b0
+}
+
+.anticipo-aviso {
+    border-left: 3px solid #D09E10;
+    padding: 10px 12px;
+    margin-top: 12px;
+    background: #29251a;
+    color: #eee;
+    font-size: 14px;
+}
+
+.anticipo-panel button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.anticipo-en-modal body {
+    background: #171717;
+}
+
+.anticipo-en-modal .anticipo-panel {
+    margin: 0 auto;
+}
+
+.anticipo-en-modal .anticipo-panel header h1 {
+    display: none;
 }

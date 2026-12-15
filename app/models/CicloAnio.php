@@ -55,10 +55,56 @@ class CicloAnio extends Model
         return (int) ($fila['total'] ?? 0);
     }
 
-    /** Lo recaudado en un año = pagos guardados en historial_deuda de ese año. */
+    /** Identificador del ultimo pago incluido en un cierre. */
+    private function corte(int $anio): ?int
+    {
+        $ciclo = $this->obtener($anio);
+        if (!$ciclo || $ciclo['estado'] !== 'cerrado') return null;
+        $clave = 'recaudo_corte_' . $anio;
+        $fila = $this->queryOne('SELECT valor FROM configuracion WHERE clave = ?', [$clave]);
+        if ($fila !== null) return (int) $fila['valor'];
+
+        // Compatibilidad con cierres anteriores: reconstruir el corte solo
+        // cuando el total congelado coincide con un prefijo del historial.
+        $previo = $this->corte($anio - 1);
+        $base = $previo ?? 0;
+        $objetivo = (int) round((float) $ciclo['total_recaudado'] * 100);
+        $suma = 0;
+        $candidatos = $objetivo === 0 ? [$base] : [];
+        $sql = 'SELECT id_historial, valor_pagado FROM historial_deuda WHERE id_historial > ? AND fecha_pago <= ?';
+        $params = [$base, $ciclo['fecha_cierre']];
+        if ($previo === null) { $sql .= ' AND fecha_pago >= ?'; $params[] = sprintf('%04d-01-01', $anio); }
+        foreach ($this->query($sql . ' ORDER BY id_historial', $params) as $pago) {
+            $suma += (int) round((float) $pago['valor_pagado'] * 100);
+            if ($suma === $objetivo) $candidatos[] = (int) $pago['id_historial'];
+        }
+        if (count($candidatos) !== 1) {
+            throw new RuntimeException('No se puede reconstruir con certeza el corte de recaudo de ' . $anio . '.');
+        }
+        return $candidatos[0];
+    }
+
+    /** Filtro compartido por recaudo y estadisticas del ciclo. */
+    public function filtroRecaudo(int $anio, string $alias = ''): array
+    {
+        $ciclo = $this->obtener($anio);
+        if (!$ciclo || $ciclo['estado'] === 'proximo') {
+            return ["{$alias}fecha_pago >= ? AND {$alias}fecha_pago < ?", [sprintf('%04d-01-01', $anio), sprintf('%04d-01-01', $anio + 1)]];
+        }
+        $previo = $this->corte($anio - 1);
+        $fin = $this->corte($anio);
+        $sql = $previo === null ? "{$alias}fecha_pago >= ?" : "{$alias}id_historial > ?";
+        $params = [$previo ?? sprintf('%04d-01-01', $anio)];
+        if ($fin !== null) { $sql .= " AND {$alias}id_historial <= ?"; $params[] = $fin; }
+        return [$sql, $params];
+    }
+
     public function recaudado(int $anio): float
     {
-        $fila = $this->queryOne('SELECT COALESCE(SUM(valor_pagado), 0) AS total FROM historial_deuda WHERE anio = ?', [$anio]);
+        $ciclo = $this->obtener($anio);
+        if ($ciclo && $ciclo['estado'] === 'cerrado') return (float) $ciclo['total_recaudado'];
+        [$filtro, $params] = $this->filtroRecaudo($anio);
+        $fila = $this->queryOne('SELECT COALESCE(SUM(valor_pagado), 0) AS total FROM historial_deuda WHERE ' . $filtro, $params);
         return (float) ($fila['total'] ?? 0);
     }
 
@@ -68,7 +114,7 @@ class CicloAnio extends Model
      *   si no existe, la foto de historial_ciclo_jugadores con datos actuales.
      * - Año activo: se leen los datos actuales de jugadores.
      * - Año sin registro: se devuelve vacío.
-     * "Al día" = jugador activo sin deudas en estado "mora" de ese año.
+     * "Al día" = jugador activo sin deudas pendientes o en mora de ese año.
      */
     public function historial(int $anio, bool $usarCongelado = true): array
     {
@@ -79,6 +125,7 @@ class CicloAnio extends Model
         if ($estado === 'cerrado' && $usarCongelado) {
             $congelado = $this->leerCongelado($anio);
             if ($congelado !== null) {
+                $congelado['resumen']['recaudado'] = $this->recaudado($anio);
                 return $congelado;
             }
         }
@@ -87,7 +134,7 @@ class CicloAnio extends Model
             $jugadores = $this->query(
                 "SELECT j.id_jugadores, j.nombres, j.apellidos, c.nombre AS categoria,
                         i.nombres AS instructor_nombres, i.apellidos AS instructor_apellidos,
-                        h.estado_cierre AS estado, (h.deuda_pendiente = 0) AS al_dia
+                        h.estado_cierre AS estado, h.deuda_pendiente AS saldo, (h.deuda_pendiente = 0) AS al_dia
                  FROM historial_ciclo_jugadores h
                  INNER JOIN jugadores j ON j.id_jugadores = h.id_jugadores
                  INNER JOIN categorias c ON c.id_categorias = h.id_categorias
@@ -96,14 +143,14 @@ class CicloAnio extends Model
                  ORDER BY h.id_historial",
                 [(int) $ciclo['id_ciclo']]
             );
-            $recaudado = (float) $ciclo['total_recaudado'];
+            $recaudado = $this->recaudado($anio);
         } elseif ($estado === 'activo') {
             $jugadores = $this->query(
                 "SELECT j.id_jugadores, j.nombres, j.apellidos, c.nombre AS categoria,
                         i.nombres AS instructor_nombres, i.apellidos AS instructor_apellidos,
                         j.estado,
                         NOT EXISTS (SELECT 1 FROM deudas d
-                                    WHERE d.id_jugadores = j.id_jugadores AND d.anio = ? AND d.pago = 'mora') AS al_dia
+                                    WHERE d.id_jugadores = j.id_jugadores AND d.anio = ? AND d.pago IN ('pendiente', 'mora')) AS al_dia
                  FROM jugadores j
                  INNER JOIN categorias c ON c.id_categorias = j.id_categorias
                  LEFT JOIN instructor i ON i.id_instructor = j.id_instructor
@@ -116,11 +163,34 @@ class CicloAnio extends Model
             $recaudado = 0.0;
         }
 
+        // Para una consulta activa o una nueva foto, calcular saldo exigible
+        // con la misma regla que el módulo de deudas, incluyendo años anteriores.
+        $capturar = $estado === 'activo' || ($estado === 'cerrado' && !$usarCongelado);
+        $saldos = [];
+        $anticipos = [];
+        if ($capturar) {
+            require_once __DIR__ . '/Deuda.php';
+            require_once __DIR__ . '/Configuracion.php';
+            $modelo = new Deuda($this->pdo);
+            $config = (new Configuracion($this->pdo))->obtenerConfiguracionPagos();
+            foreach ($this->query("SELECT * FROM deudas WHERE anio <= ? AND pago IN ('pendiente','mora')", [$anio]) as $d) {
+                $visual = $modelo->calcularEstadoVisual($d, $config);
+                if (in_array($visual['estado_visual'], ['pendiente','mora'], true)) {
+                    $id = (int) $d['id_jugadores'];
+                    $saldos[$id] = ($saldos[$id] ?? 0) + max(0, (float)$d['totalidad'] - (float)($d['valor_pagado'] ?? 0));
+                }
+            }
+            foreach ($this->query("SELECT id_jugadores, mes, anio, matricula, valor_pagado FROM historial_deuda WHERE anio = ? AND fecha_pago < ? ORDER BY FIELD(mes,'Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre')", [$anio + 1, sprintf('%04d-01-01', $anio + 1)]) as $a) {
+                $anticipos[(int)$a['id_jugadores']][] = $a['mes'] . ' ' . $a['anio'] . ((float)$a['matricula'] > 0 ? ' + matrícula' : '') . ' (' . number_format((float)$a['valor_pagado'], 0, ',', '.') . ' COP)';
+            }
+        }
         $lista = [];
         $activos = 0;
         $alDia = 0;
         foreach ($jugadores as $j) {
             $esActivo = $j['estado'] === 'activo';
+            $id = (int)$j['id_jugadores'];
+            if ($capturar) { $j['saldo'] = $saldos[$id] ?? 0; $j['al_dia'] = $j['saldo'] <= 0; }
             if ($esActivo) {
                 $activos++;
                 if ((int) $j['al_dia'] === 1) {
@@ -128,18 +198,23 @@ class CicloAnio extends Model
                 }
             }
             $lista[] = [
+                'id_jugadores' => $id,
                 'nombres' => $j['nombres'],
                 'apellidos' => $j['apellidos'],
                 'categoria' => $j['categoria'],
                 'instructor' => trim(($j['instructor_nombres'] ?? '') . ' ' . ($j['instructor_apellidos'] ?? '')),
                 'estado' => $j['estado'],
                 'al_dia' => $esActivo && (int) $j['al_dia'] === 1,
+                'saldo' => isset($j['saldo']) ? (float) $j['saldo'] : null,
+                'anticipos' => $capturar ? ($anticipos[$id] ?? []) : null,
             ];
         }
 
         return [
             'anio' => $anio,
             'estado' => $estado,
+            'fecha_cierre' => $ciclo['fecha_cierre'] ?? null,
+            'fuente' => $capturar ? 'captura' : 'respaldo_bd',
             'resumen' => ['recaudado' => $recaudado, 'activos' => $activos, 'al_dia' => $alDia],
             'jugadores' => $lista,
         ];
@@ -147,11 +222,14 @@ class CicloAnio extends Model
 
     /**
      * Cierra el año activo y abre el siguiente.
-     * Guarda la foto de cada jugador (categoría, estado, total pagado y mora del año).
+     * Guarda la foto de cada jugador (categoría, estado, total pagado y saldo pendiente del año).
      * No toca deudas ni pagos.
      */
     public function cerrar(int $anio): array
     {
+        if (!$this->puedeCerrar($anio)) {
+            throw new RuntimeException('El cierre solo esta disponible desde el 1 de diciembre.');
+        }
         $this->pdo->beginTransaction();
         try {
             $q = $this->pdo->prepare('SELECT * FROM ciclos_anio WHERE anio = ? FOR UPDATE');
@@ -162,21 +240,24 @@ class CicloAnio extends Model
             }
             $idCiclo = (int) $ciclo['id_ciclo'];
 
+            [$filtro, $params] = $this->filtroRecaudo($anio, 'h.');
             $this->execute(
                 "INSERT INTO historial_ciclo_jugadores
                     (id_ciclo, id_jugadores, id_categorias, estado_cierre, migro_siguiente_ciclo, total_pagado, deuda_pendiente)
                  SELECT ?, j.id_jugadores, j.id_categorias, j.estado,
                         (j.estado = 'activo'),
                         COALESCE((SELECT SUM(h.valor_pagado) FROM historial_deuda h
-                                  WHERE h.id_jugadores = j.id_jugadores AND h.anio = ?), 0),
+                                  WHERE h.id_jugadores = j.id_jugadores AND $filtro), 0),
                         COALESCE((SELECT SUM(d.totalidad) FROM deudas d
-                                  WHERE d.id_jugadores = j.id_jugadores AND d.anio = ? AND d.pago = 'mora'), 0)
+                                  WHERE d.id_jugadores = j.id_jugadores AND d.anio = ? AND d.pago IN ('pendiente', 'mora')), 0)
                  FROM jugadores j",
-                [$idCiclo, $anio, $anio]
+                array_merge([$idCiclo], $params, [$anio])
             );
 
             $migrados = $this->totalActivos();
             $recaudado = $this->recaudado($anio);
+            $ultimo = $this->queryOne('SELECT COALESCE(MAX(id_historial), 0) AS id FROM historial_deuda');
+            $this->execute('INSERT INTO configuracion (clave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', ['recaudo_corte_' . $anio, (string) $ultimo['id']]);
             $this->execute(
                 "UPDATE ciclos_anio SET estado = 'cerrado', fecha_cierre = CURDATE(),
                         alumnos_migrados = ?, total_recaudado = ?
@@ -184,14 +265,18 @@ class CicloAnio extends Model
                 [$migrados, $recaudado, $idCiclo]
             );
             $this->execute(
-                "INSERT INTO ciclos_anio (anio, estado) VALUES (?, 'activo')
-                 ON DUPLICATE KEY UPDATE estado = 'activo'",
+                "INSERT INTO ciclos_anio (anio, estado, total_recaudado) VALUES (?, 'activo', 0)
+                 ON DUPLICATE KEY UPDATE estado = 'activo', total_recaudado = 0",
                 [$anio + 1]
             );
 
             // Copia congelada (solo lectura) de cómo quedó el año al cerrarlo.
             // Si no se puede guardar, el cierre se cancela completo.
-            $archivoCreado = $this->guardarCongelado($this->historial($anio, false));
+            $foto = $this->historial($anio, false);
+            foreach ($foto['jugadores'] as $jugador) {
+                $this->execute('UPDATE historial_ciclo_jugadores SET deuda_pendiente = ? WHERE id_ciclo = ? AND id_jugadores = ?', [$jugador['saldo'], $idCiclo, $jugador['id_jugadores']]);
+            }
+            $archivoCreado = $this->guardarCongelado($foto);
 
             $this->pdo->commit();
             return ['anio_cerrado' => $anio, 'anio_abierto' => $anio + 1, 'migrados' => $migrados];
@@ -284,9 +369,6 @@ class CicloAnio extends Model
     public function cierreAutomatico(): array
     {
         $cerrados = [];
-        if (!$this->generacionAutomatica()) {
-            return $cerrados;
-        }
         $anioActual = (int) date('Y');
         // Límite de seguridad para no entrar en un ciclo largo.
         for ($i = 0; $i < 5; $i++) {

@@ -32,6 +32,9 @@ class CierreAnioController extends Controller
         $anioActivo = $this->ciclos->anioActivo();
         $anterior = $this->ciclos->obtener($anioActivo - 1);
         $cerrados = $this->ciclos->aniosCerrados();
+        if ($anterior && $anterior['estado'] === 'cerrado') {
+            $anterior['total_recaudado'] = $this->ciclos->recaudado($anioActivo - 1);
+        }
 
         // Mensaje de éxito del último cierre (se muestra una sola vez).
         $mensajeCierre = $_SESSION['mensaje_cierre_anio'] ?? null;
@@ -119,7 +122,7 @@ class CierreAnioController extends Controller
         require_once __DIR__ . '/../reportes/ReporteCicloAnio.php';
 
         $reporte = new ReporteCicloAnio($datos);
-        (new ExcelExportador())->exportar($reporte->getTitulo(), $reporte->getColumnas(), $reporte->getFilas());
+        (new ExcelExportador())->exportarAgrupado($reporte->getTitulo(), $reporte->getColumnas(), $reporte->getGrupos());
     }
 
     private function anioValido(mixed $valor): ?int

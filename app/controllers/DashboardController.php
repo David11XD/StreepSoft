@@ -38,7 +38,8 @@ class DashboardController extends Controller
             }
         };
 
-        $anioActual = (int) date('Y');
+        require_once __DIR__ . '/../models/CicloAnio.php';
+        $anioActual = $consultar('ciclo activo', fn() => (new CicloAnio($this->pdo))->anioActivo(), (int) date('Y'));
         $anioAnterior = $anioActual - 1;
         $meses = [
             1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
@@ -71,13 +72,48 @@ class DashboardController extends Controller
 
         // Datos completos de enero a diciembre para el gráfico y selector de año.
         $ingresosPorAnio = [];
-        foreach ([$anioActual, $anioAnterior] as $anio) {
+        $avisosIngresos = [];
+        $aniosDisponibles = $consultar('años disponibles', fn() => $this->estadisticaModel->aniosDisponibles(), [$anioActual]);
+        foreach ($aniosDisponibles as $anio) {
             $porMes = array_fill(1, 12, 0.0);
-            $registros = $consultar(
-                'recaudación por mes ' . $anio,
-                fn() => $this->estadisticaModel->recaudacionPorMes($anio),
-                []
-            );
+            try {
+                $registros = $this->estadisticaModel->recaudacionPorMes($anio);
+            } catch (Throwable $e) {
+                error_log('Dashboard - ingresos ' . $anio . ': ' . $e->getMessage());
+                $registros = null;
+                if ($anio !== $anioActual) {
+                    try {
+                        $registros = $this->estadisticaModel->recaudacionPorMesCalendario($anio);
+                        $avisosIngresos[$anio] = 'Corte del ciclo no verificable. Se muestran ingresos por fecha de pago (año calendario).';
+                    } catch (Throwable $alternativo) {
+                        error_log('Dashboard - ingresos calendario: ' . $alternativo->getMessage());
+                    }
+                }
+                if ($registros === null) {
+                    $avisosIngresos[$anio] = 'No fue posible consultar los ingresos de este año.';
+                    $ingresosPorAnio[$anio] = null;
+                    continue;
+                }
+            }
+            // Un ciclo cerrado con ingresos congelados no debe parecer vacío.
+            if ($anio !== $anioActual && array_sum(array_column($registros, 'total')) == 0) {
+                try {
+                    $calendario = $this->estadisticaModel->recaudacionPorMesCalendario($anio);
+                    if (array_sum(array_column($calendario, 'total')) != 0) {
+                        $registros = $calendario;
+                        $avisosIngresos[$anio] = 'El filtro del ciclo no devolvió ingresos. Se muestran pagos por año calendario; revisar el corte histórico.';
+                    } elseif ($this->estadisticaModel->recaudacionTotal($anio) > 0) {
+                        $avisosIngresos[$anio] = 'Existe recaudo histórico, pero no se encontraron pagos para distribuirlo por mes.';
+                        $ingresosPorAnio[$anio] = null;
+                        continue;
+                    }
+                } catch (Throwable $e) {
+                    error_log('Dashboard - verificación histórica: ' . $e->getMessage());
+                    $avisosIngresos[$anio] = 'No fue posible verificar los ingresos históricos.';
+                    $ingresosPorAnio[$anio] = null;
+                    continue;
+                }
+            }
             foreach ($registros as $registro) {
                 $numeroMes = (int) ($registro['mes_numero'] ?? 0);
                 if ($numeroMes >= 1 && $numeroMes <= 12) {
@@ -109,6 +145,8 @@ class DashboardController extends Controller
             'anioAnterior' => $anioAnterior,
             'meses' => array_values($meses),
             'ingresosPorAnio' => $ingresosPorAnio,
+            'avisosIngresos' => $avisosIngresos,
+            'aniosDisponibles' => $aniosDisponibles,
         ]);
     }
 }

@@ -65,7 +65,8 @@ body {
 }
 
 .badge-ciclo {
-    font-size: 12px; /* antes 0.7rem = 11,2 px */
+    font-size: 12px;
+    /* antes 0.7rem = 11,2 px */
     padding: 3px 10px;
     border-radius: 20px;
     font-weight: 600;
@@ -640,7 +641,7 @@ body {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background:#4e4e4e69;
+    background: #4e4e4e69;
     color: var(--card-bg);
     font-weight: 900;
     font-size: 0.95rem;
@@ -708,21 +709,32 @@ body {
 
 /*Responsive*/
 @media (max-width: 768px) {
+
     /* Paneles del módulo */
     .panel-accion {
         flex-direction: column;
         align-items: stretch;
         padding: 16px;
     }
-    .btn-dorado { width: 100%; }
-    .panel-toggle .toggle-wrapper { justify-content: space-between; }
-    .panel-historial-controles > * {
+
+    .btn-dorado {
+        width: 100%;
+    }
+
+    .panel-toggle .toggle-wrapper {
+        justify-content: space-between;
+    }
+
+    .panel-historial-controles>* {
         flex: 1 1 180px;
         justify-content: center;
     }
 
     /* Modal */
-    .resumen-historial { grid-template-columns: repeat(2, 1fr); }
+    .resumen-historial {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
     .modal-historial-pagos .modal-header,
     .modal-historial-pagos .modal-body,
     .modal-historial-pagos .modal-footer {
@@ -732,13 +744,20 @@ body {
 }
 
 @media (max-width: 480px) {
-    .modal-historial-pagos .modal-header { align-items: flex-start; }
-    .campo-busqueda { flex-basis: 100%; }
+    .modal-historial-pagos .modal-header {
+        align-items: flex-start;
+    }
+
+    .campo-busqueda {
+        flex-basis: 100%;
+    }
+
     .historial-filtros select {
         flex: 1 1 calc(50% - 6px);
         min-width: 0;
     }
 }
+
 /* Mensaje de error del cierre y fila vacía del historial */
 .mensaje-cierre {
     margin-top: 12px;
@@ -792,8 +811,14 @@ body {
 }
 
 @media (max-width: 768px) {
-    .accion-cierre { align-items: stretch; width: 100%; }
-    .aviso-cierre-fecha { text-align: left; }
+    .accion-cierre {
+        align-items: stretch;
+        width: 100%;
+    }
+
+    .aviso-cierre-fecha {
+        text-align: left;
+    }
 }
 
 /* Paginación del historial (mismo diseño de la tabla de Jugadores) */
@@ -865,5 +890,185 @@ body {
         flex-direction: column;
         padding: 12px;
         text-align: center;
+    }
+}
+
+/* Fase 7: ajustes exclusivos del modal de historial */
+#modalHistorialAnio .modal-historial-pagos {
+    font-family: 'Poppins', sans-serif;
+    width: min(96%, 1100px);
+    max-width: 1100px;
+    color-scheme: dark;
+}
+
+#modalHistorialAnio .modal-header {
+    padding: 16px 24px;
+    flex-shrink: 0;
+}
+
+#modalHistorialAnio .modal-body {
+    min-height: 0;
+    padding: 20px 24px;
+    scrollbar-width: thin;
+    scrollbar-color: #555 #141414;
+}
+
+#modalHistorialAnio .modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+
+#modalHistorialAnio .modal-body::-webkit-scrollbar-track {
+    background: #141414;
+}
+
+#modalHistorialAnio .modal-body::-webkit-scrollbar-thumb {
+    background: #555;
+    border-radius: 8px;
+}
+
+#modalHistorialAnio .modal-footer {
+    padding: 10px 24px;
+    flex-shrink: 0;
+}
+
+#modalHistorialAnio .modal-footer button {
+    font-family: inherit;
+}
+
+#modalHistorialAnio #historialFechaCierre {
+    color: #aaa;
+    font-size: .78rem;
+    margin: 12px 0;
+}
+
+#modalHistorialAnio #historialFechaCierre:empty {
+    display: none;
+}
+
+#modalHistorialAnio .historial-seccion-aldia {
+    margin: 20px 0 22px;
+}
+
+#modalHistorialAnio .historial-seccion-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 12px;
+    line-height: 1.5;
+}
+
+#modalHistorialAnio .historial-seccion-titulo i {
+    color: #D09E10;
+}
+
+#modalHistorialAnio #historialListaAlDia {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+#modalHistorialAnio .historial-aldia-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    background: #1c1c1c;
+    border: 1px solid #303030;
+    border-radius: 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+#modalHistorialAnio .historial-aldia-detalle {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 110px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: .85rem;
+}
+
+#modalHistorialAnio .historial-aldia-detalle span,
+#modalHistorialAnio .historial-aldia-vacio {
+    color: #aaa;
+    font-size: .78rem;
+}
+
+#modalHistorialAnio .historial-aldia-vacio {
+    grid-column: 1 / -1;
+    padding: 12px;
+    background: #1c1c1c;
+    border-radius: 8px;
+}
+
+#modalHistorialAnio .historial-titulo-tabla {
+    border-top: 1px solid #303030;
+    padding-top: 18px;
+}
+
+#modalHistorialAnio .table-responsive {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #555 #141414;
+}
+
+#modalHistorialAnio #tablaHistorialPagosAnio {
+    min-width: 760px;
+}
+
+#modalHistorialAnio #tablaHistorialPagosAnio td {
+    font-size: .82rem;
+    padding: 12px 8px;
+}
+
+#modalHistorialAnio #tablaHistorialPagosAnio .col-alumno {
+    min-width: 155px;
+    overflow-wrap: anywhere;
+}
+
+#modalHistorialAnio .historial-saldo {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+#modalHistorialAnio .saldo-cero {
+    color: #2ecc71;
+}
+
+#modalHistorialAnio .historial-anticipos {
+    color: #aaa;
+    min-width: 100px;
+}
+
+#modalHistorialAnio .historial-anticipo-etiqueta {
+    display: inline-block;
+    margin: 2px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(208, 158, 16, .12);
+    color: #e3b940;
+    font-size: .75rem;
+}
+
+@media (max-width: 600px) {
+    #modalHistorialAnio #historialListaAlDia {
+        grid-template-columns: 1fr;
+    }
+
+    #modalHistorialAnio .modal-header,
+    #modalHistorialAnio .modal-body,
+    #modalHistorialAnio .modal-footer {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    #modalHistorialAnio .resumen-historial .resumen-item {
+        min-width: 0;
+        flex: 1 1 120px;
     }
 }

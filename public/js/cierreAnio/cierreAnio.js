@@ -228,7 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function filaMensaje(texto) {
         const tr = document.createElement('tr');
         const td = document.createElement('td');
-        td.colSpan = 5;
+        td.colSpan = 7;
         td.className = 'historial-vacio';
         td.textContent = texto;
         tr.appendChild(td);
@@ -279,7 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
             tr.appendChild(tdAvatar);
 
             const tdAlumno = celda('', 'col-alumno');
-            tdAlumno.append(j.nombres, document.createElement('br'), j.apellidos);
+            tdAlumno.textContent = [j.nombres, j.apellidos].filter(Boolean).join(' ');
             tr.appendChild(tdAlumno);
 
             tr.appendChild(celda(j.categoria));
@@ -288,6 +288,19 @@ document.addEventListener('DOMContentLoaded', () => {
             const tdEstado = document.createElement('td');
             tdEstado.appendChild(badgeEstado(j.estado));
             tr.appendChild(tdEstado);
+            tr.appendChild(celda(j.saldo == null ? 'No disponible' : formatoPesos.format(j.saldo) + ' COP', j.saldo == null ? 'historial-saldo' : (Number(j.saldo) > 0 ? 'historial-saldo celda-deuda' : 'historial-saldo saldo-cero')));
+            const tdAnticipos = celda('', 'historial-anticipos');
+            if (Array.isArray(j.anticipos) && j.anticipos.length) {
+                j.anticipos.forEach(periodo => {
+                    const etiqueta = document.createElement('span');
+                    etiqueta.className = 'historial-anticipo-etiqueta';
+                    etiqueta.textContent = periodo;
+                    tdAnticipos.appendChild(etiqueta);
+                });
+            } else {
+                tdAnticipos.textContent = j.anticipos == null ? 'No disponible' : 'Ninguno';
+            }
+            tr.appendChild(tdAnticipos);
 
             cuerpoTabla.appendChild(tr);
         });
@@ -305,6 +318,8 @@ document.addEventListener('DOMContentLoaded', () => {
         cantidadRegistros.value = '5';
         paginacion.classList.toggle('oculto', !todos); // desde las tarjetas no hay paginación
         jugadoresAnio = [];
+        document.getElementById('historialListaAlDia').replaceChildren();
+        document.getElementById('historialFechaCierre').textContent = '';
         historialTitulo.textContent = `Historial del año ${anio}`;
         badgeCerrado.classList.add('oculto');
         badgeActivo.classList.add('oculto');
@@ -330,7 +345,35 @@ document.addEventListener('DOMContentLoaded', () => {
                 datoActivos.textContent = formatoPesos.format(datos.resumen.activos);
                 datoAlDia.textContent = formatoPesos.format(datos.resumen.al_dia);
             }
-            jugadoresAnio = datos.jugadores || [];
+            jugadoresAnio = (datos.jugadores || []).filter(j => j.estado === 'activo');
+            const lista = document.getElementById('historialListaAlDia');
+            lista.replaceChildren();
+            jugadoresAnio.filter(j => j.al_dia).forEach(j => {
+                const li = document.createElement('li');
+                li.className = 'historial-aldia-card';
+                const avatar = document.createElement('span');
+                avatar.className = 'avatar-iniciales';
+                avatar.textContent = iniciales(j.nombres, j.apellidos);
+                const detalle = document.createElement('div');
+                detalle.className = 'historial-aldia-detalle';
+                const nombre = document.createElement('strong');
+                nombre.textContent = [j.nombres, j.apellidos].filter(Boolean).join(' ');
+                const categoria = document.createElement('span');
+                categoria.textContent = j.categoria;
+                detalle.append(nombre, categoria);
+                const estado = document.createElement('span');
+                estado.className = 'badge-estado badge-aldia';
+                estado.textContent = 'Al día';
+                li.append(avatar, detalle, estado);
+                lista.appendChild(li);
+            });
+            if (!lista.children.length) {
+                const vacio = document.createElement('li');
+                vacio.className = 'historial-aldia-vacio';
+                vacio.textContent = 'Ningún jugador registrado sin deuda exigible.';
+                lista.appendChild(vacio);
+            }
+            document.getElementById('historialFechaCierre').textContent = (datos.fecha_cierre ? 'Fecha de cierre: ' + datos.fecha_cierre : '') + (datos.fuente === 'respaldo_bd' ? ' · Respaldo de BD: nombres y categorías pueden no ser históricos.' : '');
             llenarCategorias();
             pintarTabla();
         } catch (e) {

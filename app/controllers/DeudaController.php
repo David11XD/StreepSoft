@@ -20,13 +20,19 @@ class DeudaController extends Controller
     public function listar(): void
     {
         try {
+            require_once __DIR__ . '/../models/CicloAnio.php';
+            require_once __DIR__ . '/../utils/GeneradorDeudas.php';
+            $ciclos = new CicloAnio($this->pdo);
+            $ciclos->cierreAutomatico();
+            $resultado = (new GeneradorDeudas($this->pdo))->generarDeudasProximoMes();
+            if ($resultado['errores']) error_log('Generación de deudas: ' . implode('; ', $resultado['errores']));
             $this->deudaModel->marcarVencidaComoMora();
 
             $deudas = $this->deudaModel->obtenerTodasConEstado();
             $resumen = $this->deudaModel->obtenerResumen();
             // El recaudo anual sale del historial, donde se conservan los pagos realizados.
-            $anioRecaudo = (int) date('Y');
-            $recaudoAnual = $this->historialModel->totalRecaudadoDelAnio($anioRecaudo);
+            $anioRecaudo = $ciclos->anioActivo();
+            $recaudoAnual = $ciclos->recaudado($anioRecaudo);
         } catch (Exception $e) {
             error_log('Deudas (listar): ' . $e->getMessage());
             $deudas = [];
@@ -353,6 +359,36 @@ class DeudaController extends Controller
         $this->registrarActividad('Registró el pago de ' . ($deudaPagada['mes'] ?? '') . ' ' . ($deudaPagada['anio'] ?? '') . ' de ' . trim(($deudaPagada['nombres'] ?? '') . ' ' . ($deudaPagada['apellidos'] ?? '')));
         $this->redirect('/streepsoft/jugadores/deudas?ok=pago_registrado');
     }
+    public function mostrarAnticipo(): void
+    {
+        $jugadores=[]; $filas=[]; $error='';
+        $id=(int)($_GET['jugador'] ?? 0); $cantidad=(int)($_GET['meses'] ?? 1);
+        try {
+            $jugadores=$this->deudaModel->jugadoresElegiblesAnticipo();
+            if ($id) $filas=$this->deudaModel->cotizarAnticipo($id,$cantidad);
+        } catch (DomainException $e) {
+            $error=$e->getMessage();
+        } catch (Throwable $e) {
+            error_log('Anticipo cotización: '.$e->getMessage());
+            $error='No se pudo cotizar. Revisa las tarifas, los periodos duplicados y el log.';
+        }
+        $this->view('jugadores/deudasJugadores/anticipo', ['jugadores'=>$jugadores,'id'=>$id,'cantidad'=>$cantidad,'filas'=>$filas,'error'=>$error,'metodos'=>$this->metodoPagoModel->obtenerTodos()]);
+    }
+
+    public function guardarAnticipo(): void
+    {
+        $id=(int)($_POST['jugador'] ?? 0); $cantidad=(int)($_POST['meses'] ?? 0);
+        $ruta='/streepsoft/deudas/anticipos?jugador='.$id.'&meses='.$cantidad;
+        if (!$this->validateCSRFToken((string)($_POST['_token'] ?? ''))) $this->redirect($ruta.'&error=csrf');
+        $descuento=$this->leerDescuento($_POST['descuento_valor'] ?? null);
+        try {
+            if ($descuento===null) throw new InvalidArgumentException('Descuento inválido.');
+            $this->deudaModel->registrarAnticipo($id,$cantidad,(string)($_POST['firma'] ?? ''),(int)($_POST['id_metodo_pago'] ?? 0),$descuento);
+        } catch (Throwable $e) { error_log('Anticipo registro: '.$e->getMessage()); $this->redirect($ruta.'&error=guardar'); }
+        $this->registrarActividad('Registró '.$cantidad.' mensualidades anticipadas del jugador '.$id);
+        $this->redirect('/streepsoft/deudas/anticipos?ok=1');
+    }
+
     private function leerDescuento($valor): ?float
     {
         if (!is_string($valor) || !preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $valor)) {

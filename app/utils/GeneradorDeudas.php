@@ -29,21 +29,6 @@ class GeneradorDeudas
             'mensaje' => '',
         ];
 
-        $meses = [
-            1 => 'Enero',
-            2 => 'Febrero',
-            3 => 'Marzo',
-            4 => 'Abril',
-            5 => 'Mayo',
-            6 => 'Junio',
-            7 => 'Julio',
-            8 => 'Agosto',
-            9 => 'Septiembre',
-            10 => 'Octubre',
-            11 => 'Noviembre',
-            12 => 'Diciembre',
-        ];
-
         try {
             $jugadores = $this->pdo->query(
                 "SELECT id_jugadores
@@ -52,113 +37,33 @@ class GeneradorDeudas
                  ORDER BY id_jugadores"
             )->fetchAll(PDO::FETCH_ASSOC);
 
-            $diaCobro = $this->obtenerDiaCobro();
-
+            $modelo = new Deuda($this->pdo);
             foreach ($jugadores as $jugador) {
                 $idJugador = (int) $jugador['id_jugadores'];
-
-                // Mientras exista una deuda activa, no se crea otra.
-                $activa = $this->pdo->prepare(
-                    "SELECT id_deudas
-                     FROM deudas
-                     WHERE id_jugadores = ?
-                     LIMIT 1"
-                );
-                $activa->execute([$idJugador]);
-
-                if ($activa->fetch(PDO::FETCH_ASSOC)) {
-                    continue;
+                $this->pdo->beginTransaction();
+                try {
+                    $lock = $this->pdo->prepare('SELECT estado FROM jugadores WHERE id_jugadores = ? FOR UPDATE');
+                    $lock->execute([$idJugador]);
+                    $estado = $lock->fetchColumn();
+                    if ($estado === 'activo' && $modelo->asegurarEnero($idJugador) > 0) {
+                        $resultado['generadas']++;
+                    }
+                    $activa = $this->pdo->prepare('SELECT id_deudas FROM deudas WHERE id_jugadores = ? LIMIT 1');
+                    $activa->execute([$idJugador]);
+                    if ($estado === 'activo' && !$activa->fetchColumn()) {
+                        $stmt = $this->pdo->prepare('SELECT * FROM historial_deuda WHERE id_jugadores = ? ORDER BY anio DESC, FIELD(mes, \'Enero\',\'Febrero\',\'Marzo\',\'Abril\',\'Mayo\',\'Junio\',\'Julio\',\'Agosto\',\'Septiembre\',\'Octubre\',\'Noviembre\',\'Diciembre\') DESC, id_historial DESC LIMIT 1');
+                        $stmt->execute([$idJugador]);
+                        $ultimo = $stmt->fetch(PDO::FETCH_ASSOC);
+                        if ($ultimo && $modelo->crearSiguienteDeuda($ultimo) > 0) {
+                            $resultado['generadas']++;
+                        }
+                    }
+                    $this->pdo->commit();
+                } catch (Throwable $e) {
+                    if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+                    error_log('GeneradorDeudas: ' . $e->getMessage());
+                    $resultado['errores'][] = "Jugador {$idJugador}: " . $e->getMessage();
                 }
-
-                // Buscar el último ciclo ya pagado/archivado.
-                $stmt = $this->pdo->prepare(
-                    "SELECT *
-                     FROM historial_deuda
-                     WHERE id_jugadores = ?
-                     ORDER BY anio DESC,
-                              FIELD(mes, 'Enero','Febrero','Marzo','Abril','Mayo','Junio',
-                                        'Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre') DESC,
-                              id_historial DESC
-                     LIMIT 1"
-                );
-                $stmt->execute([$idJugador]);
-                $ultimo = $stmt->fetch(PDO::FETCH_ASSOC);
-
-                if (!$ultimo) {
-                    // Sin historial no hay una base segura para inventar un ciclo.
-                    continue;
-                }
-
-                $mesAnterior = array_search($ultimo['mes'], $meses, true);
-                if ($mesAnterior === false) {
-                    $resultado['errores'][] =
-                        "Mes inválido en historial para jugador {$idJugador}";
-                    continue;
-                }
-
-                $mesSiguiente = $mesAnterior + 1;
-                $anioSiguiente = (int) $ultimo['anio'];
-
-                if ($mesSiguiente > 12) {
-                    $mesSiguiente = 1;
-                    $anioSiguiente++;
-                }
-
-                $nombreMes = $meses[$mesSiguiente];
-
-                // Evitar duplicados incluso si el cron se ejecuta varias veces.
-                $existeHistorial = $this->pdo->prepare(
-                    "SELECT id_historial
-                     FROM historial_deuda
-                     WHERE id_jugadores = ? AND mes = ? AND anio = ?
-                     LIMIT 1"
-                );
-                $existeHistorial->execute([$idJugador, $nombreMes, $anioSiguiente]);
-
-                if ($existeHistorial->fetch(PDO::FETCH_ASSOC)) {
-                    continue;
-                }
-
-                // La mensualidad ya está guardada por separado.
-                // El fallback sirve para historiales antiguos aún no migrados.
-                $mensualidad = max(
-                    0,
-                    (float) ($ultimo['mensualidad'] ?? ((float) ($ultimo['totalidad'] ?? 0) - (float) ($ultimo['matricula'] ?? 0)))
-                );
-
-                $fechaLimite = $this->generarFechaLimite(
-                    $mesSiguiente,
-                    $anioSiguiente,
-                    $diaCobro
-                );
-
-                $insert = $this->pdo->prepare(
-                    "INSERT INTO deudas (
-                        id_jugadores,
-                        matricula,
-                        mensualidad,
-                        mes,
-                        anio,
-                        totalidad,
-                        fecha_limite_pago,
-                        id_tipo_becas,
-                        pago,
-                        concepto
-                    ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, 'pendiente', ?)"
-                );
-
-                $insert->execute([
-                    $idJugador,
-                    $mensualidad,
-                    $nombreMes,
-                    $anioSiguiente,
-                    $mensualidad,
-                    $fechaLimite,
-                    (int) $ultimo['id_tipo_becas'],
-                    "Mensualidad {$nombreMes} {$anioSiguiente}",
-                ]);
-
-                $resultado['generadas']++;
             }
         } catch (Throwable $e) {
             error_log('GeneradorDeudas::generarDeudasProximoMes - ' . $e->getMessage());
@@ -169,22 +74,6 @@ class GeneradorDeudas
             "Se generaron {$resultado['generadas']} deudas de respaldo.";
 
         return $resultado;
-    }
-
-    private function obtenerDiaCobro(): int
-    {
-        return (new Configuracion($this->pdo))->obtenerDiaCobro();
-    }
-
-    private function generarFechaLimite(
-        int $mes,
-        int $anio,
-        int $dia
-    ): string {
-        $diasEnMes = cal_days_in_month(CAL_GREGORIAN, $mes, $anio);
-        $diaReal = min($dia, $diasEnMes);
-
-        return sprintf('%04d-%02d-%02d', $anio, $mes, $diaReal);
     }
 
     /**
@@ -219,3 +108,4 @@ class GeneradorDeudas
     }
 }
 ?>
+ 

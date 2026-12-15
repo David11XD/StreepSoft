@@ -53,6 +53,22 @@ class Deuda extends Model
         }
         unset($fila);
 
+        // Filas informativas: nunca se insertan en deudas ni se cobran.
+        $sinDeuda = $this->query("SELECT j.id_jugadores FROM jugadores j WHERE j.estado = 'activo' AND NOT EXISTS (SELECT 1 FROM deudas d WHERE d.id_jugadores = j.id_jugadores)");
+        foreach ($sinDeuda as $jugador) {
+            $vigencia = $this->vigenciaSinDeuda((int) $jugador['id_jugadores']);
+            if ($vigencia !== null) $filas[] = $vigencia;
+        }
+        // Mostrar el último periodo anticipado sin ocultar avisos de mora.
+        $anticipos = $this->query("SELECT id_jugadores, fecha_limite_pago FROM historial_deuda WHERE (concepto LIKE '%anticipada%' OR fecha_pago < DATE_SUB(fecha_limite_pago, INTERVAL DAYOFMONTH(fecha_limite_pago)-1 DAY)) AND fecha_limite_pago >= CURDATE() ORDER BY fecha_limite_pago DESC");
+        $cobertura = [];
+        foreach ($anticipos as $a) {
+            $cobertura[$a['id_jugadores']] ??= $a['fecha_limite_pago'];
+        }
+        foreach ($filas as &$fila) {
+            $fila['anticipo_hasta'] = $cobertura[$fila['id_jugadores']] ?? null;
+        }
+        unset($fila);
         return $filas;
     }
 
@@ -62,6 +78,31 @@ class Deuda extends Model
      * cabecera de su historial. Si no hay deuda futura, devuelve la más
      * próxima pendiente disponible.
      */
+    private function vigenciaSinDeuda(int $id): ?array
+    {
+        $fila = $this->queryOne("SELECT h.*, j.nombres, j.apellidos, j.foto, j.estado AS estado_jugador, c.nombre AS categoria, tb.nombre AS tipo_beca, mp.tipo_metodo_pago AS metodo_pago FROM historial_deuda h JOIN jugadores j ON j.id_jugadores = h.id_jugadores LEFT JOIN categorias c ON c.id_categorias = j.id_categorias LEFT JOIN tipos_beca tb ON tb.id_tipo_beca = h.id_tipo_becas LEFT JOIN metodo_pago mp ON mp.id_metodo_pago = h.id_metodo_pago WHERE h.id_jugadores = ? AND j.estado = 'activo' ORDER BY h.anio DESC, FIELD(h.mes,'Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre') DESC, h.id_historial DESC LIMIT 1", [$id]);
+        if (!$fila) return null;
+        $mes = $this->numeroMes($fila['mes']);
+        if ($mes === null) return null;
+        $anio = (int) $fila['anio'] + ($mes === 12 ? 1 : 0);
+        $mes = $mes === 12 ? 1 : $mes + 1;
+        $fecha = (new Configuracion($this->pdo))->calcularFechaLimite($anio, $mes);
+        $hoy = new DateTimeImmutable('today');
+        $limite = new DateTimeImmutable($fecha);
+        $fila['id_deudas'] = null;
+        $fila['solo_vigencia'] = true;
+        $fila['fecha_limite_pago'] = $fecha;
+        $fila['anio'] = $anio;
+        $fila['mes'] = [1=>'Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][$mes];
+        $fila['matricula'] = 0;
+        $fila['totalidad'] = $fila['mensualidad'];
+        $fila['pago'] = 'informativo';
+        $fila['estado_visual'] = 'vigente';
+        $fila['vigencia_texto'] = $limite > $hoy ? 'vence en ' . $this->pluralDias($hoy->diff($limite)->days) : 'por generar';
+        $fila['advertencia_texto'] = $limite <= $hoy ? 'Pendiente de generación de la obligación.' : '';
+        return $fila;
+    }
+
     public function obtenerSiguientePorJugador(int $idJugador): ?array
     {
         $sql = "
@@ -75,7 +116,7 @@ class Deuda extends Model
             LIMIT 1
         ";
 
-        return $this->queryOne($sql, [$idJugador]);
+        return $this->queryOne($sql, [$idJugador]) ?? $this->vigenciaSinDeuda($idJugador);
     }
 
     public function obtenerPorId(int $id): ?array
@@ -98,29 +139,25 @@ class Deuda extends Model
 
     public function obtenerResumen(): array
     {
-        $sql = "
-            SELECT
-                COUNT(*)                                              AS total_alumnos,
-                COALESCE(SUM(totalidad), 0)                           AS total_general,
-                COALESCE(SUM(CASE WHEN pago = 'pendiente' THEN totalidad END), 0) AS total_pendiente,
-                COALESCE(SUM(CASE WHEN pago = 'mora'      THEN totalidad END), 0) AS total_mora,
-                COALESCE(SUM(CASE WHEN pago = 'pagado'    THEN COALESCE(valor_pagado, totalidad) END), 0) AS total_recaudo
-            FROM deudas
-        ";
-
-        $resumen = $this->queryOne($sql) ?? [
-            'total_alumnos'   => 0,
-            'total_general'   => 0,
-            'total_pendiente' => 0,
-            'total_mora'      => 0,
-            'total_recaudo'   => 0,
+        $resumen = [
+            'total_alumnos' => 0, 'total_general' => 0.0,
+            'total_pendiente' => 0.0, 'total_mora' => 0.0,
+            'total_recaudo' => (new HistorialDeuda($this->pdo))->totalRecaudadoDelAnio(),
         ];
-
-        $total = (float) $resumen['total_general'];
-        $resumen['porcentaje_pendiente'] = $total > 0 ? round(($resumen['total_pendiente'] / $total) * 100) : 0;
-        $resumen['porcentaje_mora']      = $total > 0 ? round(($resumen['total_mora'] / $total) * 100) : 0;
-        $resumen['porcentaje_recaudo']   = $total > 0 ? round(($resumen['total_recaudo'] / $total) * 100) : 0;
-
+        $alumnos = [];
+        foreach ($this->obtenerTodasConEstado() as $fila) {
+            $estado = $fila['estado_visual'];
+            if (!in_array($estado, ['pendiente', 'mora'], true)) continue;
+            $saldo = max(0, (float) $fila['totalidad'] - (float) ($fila['valor_pagado'] ?? 0));
+            if ($saldo <= 0) continue;
+            $alumnos[(int) $fila['id_jugadores']] = true;
+            $resumen['total_' . $estado] += $saldo;
+        }
+        $resumen['total_alumnos'] = count($alumnos);
+        $total = $resumen['total_general'] = $resumen['total_pendiente'] + $resumen['total_mora'];
+        $resumen['porcentaje_pendiente'] = $total > 0 ? round(100 * $resumen['total_pendiente'] / $total) : 0;
+        $resumen['porcentaje_mora'] = $total > 0 ? 100 - $resumen['porcentaje_pendiente'] : 0;
+        $resumen['porcentaje_recaudo'] = 0; // Recaudo anual no es parte del saldo exigible.
         return $resumen;
     }
 
@@ -284,6 +321,10 @@ class Deuda extends Model
         $this->pdo->beginTransaction();
 
         try {
+            // Mismo orden de bloqueo que el generador: jugador antes de deuda.
+            $referencia = $this->queryOne('SELECT id_jugadores FROM deudas WHERE id_deudas = ?', [$idDeuda]);
+            if (!$referencia) throw new RuntimeException('La deuda no existe o ya fue procesada');
+            $this->queryOne('SELECT estado FROM jugadores WHERE id_jugadores = ? FOR UPDATE', [(int) $referencia['id_jugadores']]);
             $deuda = $this->queryOne(
                 'SELECT * FROM deudas WHERE id_deudas = ? FOR UPDATE',
                 [$idDeuda]
@@ -342,12 +383,12 @@ class Deuda extends Model
      * Crea la deuda mensual inmediatamente posterior al ciclo pagado.
      * No crea duplicados y no genera mensualidad para jugadores inactivos.
      */
-    private function crearSiguienteDeuda(array $deuda): int
+    public function crearSiguienteDeuda(array $deuda): int
     {
         $idJugador = (int) $deuda['id_jugadores'];
 
         $jugador = $this->queryOne(
-            'SELECT estado FROM jugadores WHERE id_jugadores = ? LIMIT 1',
+            'SELECT estado FROM jugadores WHERE id_jugadores = ? FOR UPDATE',
             [$idJugador]
         );
 
@@ -389,28 +430,49 @@ class Deuda extends Model
             $anioSiguiente++;
         }
 
-        $nombreMesSiguiente = $meses[$mesSiguiente];
+        // No generar cargos obligatorios de un año que aún no comienza.
+        // Los anticipos se registrarán por una operación explícita separada.
+        $anioCalendario = (int) date('Y');
+        $ciclo = $this->queryOne("SELECT anio FROM ciclos_anio WHERE estado = 'activo' ORDER BY anio LIMIT 1");
+        $anioPermitido = min($anioCalendario, (int) ($ciclo['anio'] ?? $anioCalendario));
 
-        // Seguridad contra duplicados.
+        while ($anioSiguiente <= $anioPermitido) {
+            $nombreMesSiguiente = $meses[$mesSiguiente];
+            $yaPagado = $this->queryOne(
+                'SELECT id_historial FROM historial_deuda WHERE id_jugadores = ? AND mes = ? AND anio = ? LIMIT 1',
+                [$idJugador, $nombreMesSiguiente, $anioSiguiente]
+            );
+            if (!$yaPagado) break;
+            if (++$mesSiguiente > 12) { $mesSiguiente = 1; $anioSiguiente++; }
+        }
+        if ($anioSiguiente > $anioPermitido) return 0;
+
         $yaExiste = $this->queryOne(
-            'SELECT id_deudas
-             FROM deudas
-             WHERE id_jugadores = ? AND mes = ? AND anio = ?
-             LIMIT 1',
+            'SELECT id_deudas FROM deudas WHERE id_jugadores = ? AND mes = ? AND anio = ? LIMIT 1',
             [$idJugador, $nombreMesSiguiente, $anioSiguiente]
         );
+        if ($yaExiste !== null) return 0;
 
-        if ($yaExiste !== null) {
-            return (int) $yaExiste['id_deudas'];
+        $mensualidad = max(0, (float) ($deuda['mensualidad'] ?? 0));
+        $matricula = 0.0;
+        if ($anioSiguiente > (int) $deuda['anio']) {
+            $registrada = $this->queryOne(
+                "SELECT matricula FROM historial_deuda WHERE id_jugadores = ? AND anio = ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%')
+                 UNION ALL SELECT matricula FROM deudas WHERE id_jugadores = ? AND anio = ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%') LIMIT 1",
+                [$idJugador, $anioSiguiente, $idJugador, $anioSiguiente]
+            );
+            if (!$registrada) {
+                $tarifa = $this->queryOne(
+                    "SELECT matricula FROM historial_deuda WHERE id_jugadores = ? AND anio < ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%') ORDER BY anio DESC, id_historial DESC LIMIT 1",
+                    [$idJugador, $anioSiguiente]
+                );
+                if (!$tarifa) {
+                    error_log("Deuda: falta tarifa de matrícula para jugador {$idJugador}, año {$anioSiguiente}");
+                    return 0;
+                }
+                $matricula = max(0, (float) $tarifa['matricula']);
+            }
         }
-
-        // El siguiente mes es solamente mensualidad: la matrícula no se repite.
-        // El campo mensualidad ya está separado: no se vuelve a calcular
-        // restando matrícula al total, evitando errores de importes.
-        $mensualidad = max(
-            0,
-            (float) ($deuda['mensualidad'] ?? ((float) $deuda['totalidad'] - (float) ($deuda['matricula'] ?? 0)))
-        );
 
         // Día de cobro configurable desde la tabla configuracion.
         $configuracion = new Configuracion($this->pdo);
@@ -443,18 +505,19 @@ class Deuda extends Model
                 id_tipo_becas,
                 pago,
                 concepto
-            ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, 'pendiente', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?)
         ";
 
         $exito = $this->execute($sql, [
             $idJugador,
+            $matricula,
             $mensualidad,
             $nombreMesSiguiente,
             $anioSiguiente,
-            $mensualidad,
+            $matricula + $mensualidad,
             $fechaLimite,
             (int) $deuda['id_tipo_becas'],
-            'Mensualidad ' . $nombreMesSiguiente . ' ' . $anioSiguiente,
+            ($matricula > 0 ? 'Matrícula y mensualidad ' : 'Mensualidad ') . $nombreMesSiguiente . ' ' . $anioSiguiente,
         ]);
 
         if (!$exito) {
@@ -462,6 +525,131 @@ class Deuda extends Model
         }
 
         return $this->lastInsertId();
+    }
+
+    /** Genera enero aunque existan saldos anteriores. Requiere transacción. */
+    public function asegurarEnero(int $idJugador): int
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new LogicException('La generación anual requiere una transacción.');
+        }
+        $jugador = $this->queryOne('SELECT estado FROM jugadores WHERE id_jugadores = ? FOR UPDATE', [$idJugador]);
+        if (($jugador['estado'] ?? '') !== 'activo') return 0;
+        $anio = (int) date('Y');
+        $ciclo = $this->queryOne("SELECT anio FROM ciclos_anio WHERE estado = 'activo' ORDER BY anio LIMIT 1");
+        if ((int) ($ciclo['anio'] ?? 0) !== $anio) return 0;
+        // Solo jugadores con trayectoria anterior: no cobrar enero a inscritos después.
+        $anterior = $this->queryOne(
+            'SELECT mensualidad, id_tipo_becas, anio, mes FROM (SELECT mensualidad, id_tipo_becas, anio, mes FROM deudas WHERE id_jugadores = ? AND anio < ? UNION ALL SELECT mensualidad, id_tipo_becas, anio, mes FROM historial_deuda WHERE id_jugadores = ? AND anio < ?) AS periodos ORDER BY anio DESC, FIELD(mes, \'Enero\',\'Febrero\',\'Marzo\',\'Abril\',\'Mayo\',\'Junio\',\'Julio\',\'Agosto\',\'Septiembre\',\'Octubre\',\'Noviembre\',\'Diciembre\') DESC LIMIT 1',
+            [$idJugador, $anio, $idJugador, $anio]
+        );
+        if (!$anterior) return 0;
+        $enero = $this->queryOne("SELECT matricula FROM historial_deuda WHERE id_jugadores = ? AND anio = ? AND mes = 'Enero' UNION ALL SELECT matricula FROM deudas WHERE id_jugadores = ? AND anio = ? AND mes = 'Enero' LIMIT 1", [$idJugador, $anio, $idJugador, $anio]);
+        if ($enero) return 0;
+        $matricula = $this->queryOne("SELECT matricula FROM historial_deuda WHERE id_jugadores = ? AND anio = ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%') UNION ALL SELECT matricula FROM deudas WHERE id_jugadores = ? AND anio = ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%') LIMIT 1", [$idJugador, $anio, $idJugador, $anio]);
+        $valor = 0.0;
+        if (!$matricula) {
+            $tarifa = $this->queryOne("SELECT matricula FROM historial_deuda WHERE id_jugadores = ? AND anio < ? AND (matricula > 0 OR concepto LIKE 'Matrícula y mensualidad%') ORDER BY anio DESC, id_historial DESC LIMIT 1", [$idJugador, $anio]);
+            if (!$tarifa) throw new RuntimeException('Falta tarifa histórica de matrícula.');
+            $valor = (float) $tarifa['matricula'];
+        }
+        $mensualidad = (float) $anterior['mensualidad'];
+        $fecha = (new Configuracion($this->pdo))->calcularFechaLimite($anio, 1);
+        if (!$this->execute("INSERT INTO deudas (id_jugadores, matricula, mensualidad, mes, anio, totalidad, fecha_limite_pago, id_tipo_becas, pago, concepto) VALUES (?, ?, ?, 'Enero', ?, ?, ?, ?, 'pendiente', ?)", [$idJugador, $valor, $mensualidad, $anio, $valor + $mensualidad, $fecha, $anterior['id_tipo_becas'], ($matricula ? 'Mensualidad ' : 'Matrícula y mensualidad ') . 'Enero ' . $anio])) {
+            throw new RuntimeException('No se pudo generar enero.');
+        }
+        return $this->lastInsertId();
+    }
+
+    public function jugadoresElegiblesAnticipo(): array
+    {
+        $jugadores = [];
+        foreach ($this->obtenerTodasConEstado() as $fila) {
+            if ($fila['estado_jugador'] === 'activo' && in_array($fila['pago'], ['pendiente', 'mora'], true)
+                && in_array($fila['estado_visual'], ['pendiente', 'mora'], true)) {
+                $jugadores[(int)$fila['id_jugadores']] = $fila;
+            }
+        }
+        return $jugadores;
+    }
+
+    /** Cotiza desde la primera obligación pendiente, omitiendo periodos pagados. */
+    public function cotizarAnticipo(int $id, int $cantidad): array
+    {
+        if ($cantidad < 1 || $cantidad > 12) throw new InvalidArgumentException('Selecciona entre 1 y 12 meses.');
+        $j = $this->queryOne("SELECT estado FROM jugadores WHERE id_jugadores = ?", [$id]);
+        if (($j['estado'] ?? '') !== 'activo') throw new RuntimeException('Jugador no activo.');
+        $configPagos = (new Configuracion($this->pdo))->obtenerConfiguracionPagos();
+        $elegible = false;
+        foreach ($this->query("SELECT * FROM deudas WHERE id_jugadores = ? AND pago IN ('pendiente','mora')", [$id]) as $deuda) {
+            if (in_array($this->calcularEstadoVisual($deuda, $configPagos)['estado_visual'], ['pendiente','mora'], true)) {
+                $elegible = true;
+                break;
+            }
+        }
+        if (!$elegible) throw new DomainException('Solo se permiten anticipos a jugadores en pendiente o mora.');
+        $meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+        $periodos = $this->query("SELECT * FROM (SELECT id_deudas, mes, anio, matricula, mensualidad, totalidad, id_tipo_becas, fecha_limite_pago, pago FROM deudas WHERE id_jugadores = ? UNION ALL SELECT NULL, mes, anio, matricula, mensualidad, totalidad, id_tipo_becas, fecha_limite_pago, 'pagado' FROM historial_deuda WHERE id_jugadores = ?) AS periodos ORDER BY anio DESC, FIELD(mes,'Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre') DESC", [$id,$id]);
+        $hoy = new DateTimeImmutable('today', new DateTimeZone('America/Bogota'));
+        $fecha = $hoy->modify('first day of this month');
+        $inicio = null;
+        $mapa = []; $matriculas = []; $tarifa = null; $base = null;
+        foreach ($periodos as $p) {
+            $n = array_search($p['mes'], $meses, true) + 1;
+            $clave = sprintf('%04d-%02d', $p['anio'], $n);
+            if (isset($mapa[$clave])) throw new RuntimeException('Existen periodos duplicados; revisa el historial.');
+            $mapa[$clave] = $p;
+            if (in_array($p['pago'], ['pendiente','mora'], true) && ($inicio === null || $clave < $inicio)) $inicio = $clave;
+            if ((float)$p['matricula'] > 0) { $matriculas[(int)$p['anio']] = true; if ($tarifa === null && $clave <= $hoy->format('Y-m')) $tarifa = (float)$p['matricula']; }
+            if ($base === null && $clave <= $hoy->format('Y-m')) $base = $p;
+        }
+        if (!$base) throw new RuntimeException('No existe una tarifa individual de referencia.');
+        if ($inicio !== null) $fecha = new DateTimeImmutable($inicio . '-01', $hoy->getTimezone());
+        $filas = []; $config = new Configuracion($this->pdo);
+        for ($i=0; $i<24 && count($filas)<$cantidad; $i++, $fecha=$fecha->modify('+1 month')) {
+            $clave=$fecha->format('Y-m'); $anio=(int)$fecha->format('Y'); $mes=(int)$fecha->format('n');
+            $p=$mapa[$clave] ?? null;
+            if (($p['pago'] ?? '') === 'pagado') {
+                if ($mes===1 && !isset($matriculas[$anio])) throw new RuntimeException('Enero ya pagado sin matrícula identificable; requiere revisión.');
+                continue;
+            }
+            $m=(float)($p['matricula'] ?? 0); $mens=(float)($p['mensualidad'] ?? $base['mensualidad']);
+            if ($mes===1 && !isset($matriculas[$anio])) {
+                if ($tarifa===null) throw new RuntimeException('No existe tarifa histórica de matrícula.');
+                $m=$tarifa; $matriculas[$anio]=true;
+            }
+            if ($p && abs((float)$p['totalidad']-((float)$p['matricula']+$mens))>0.01) throw new RuntimeException('La obligación existente tiene valores inconsistentes.');
+            $total=round($m+$mens,2);
+            if ($total<0 || $total>99999999.99) throw new RuntimeException('Tarifa fuera de rango.');
+            $filas[]=['id_deudas'=>$p['id_deudas'] ?? null,'id_jugadores'=>$id,'mes'=>$meses[$mes-1],'anio'=>$anio,'matricula'=>$m,'mensualidad'=>$mens,'totalidad'=>$total,'id_tipo_becas'=>(int)($p['id_tipo_becas'] ?? $base['id_tipo_becas']),'fecha_limite_pago'=>$p['fecha_limite_pago'] ?? $config->calcularFechaLimite($anio,$mes)];
+        }
+        if (count($filas)!==$cantidad) throw new RuntimeException('No hay suficientes periodos disponibles.');
+        return $filas;
+    }
+
+    public function registrarAnticipo(int $id, int $cantidad, string $firma, int $metodo, float $descuento): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $this->queryOne('SELECT estado FROM jugadores WHERE id_jugadores = ? FOR UPDATE', [$id]);
+            $filas=$this->cotizarAnticipo($id,$cantidad);
+            if (!hash_equals(hash('sha256',serialize($filas)), $firma)) throw new RuntimeException('La cotización cambió. Vuelve a consultar.');
+            if (!$this->queryOne('SELECT id_metodo_pago FROM metodo_pago WHERE id_metodo_pago = ?',[$metodo])) throw new RuntimeException('Método inválido.');
+            $total=array_sum(array_column($filas,'totalidad'));
+            if (!is_finite($descuento) || $descuento<0 || $descuento>$total) throw new InvalidArgumentException('Descuento inválido.');
+            $historial=new HistorialDeuda($this->pdo);
+            foreach ($filas as $fila) {
+                $aplicado=min($descuento,$fila['totalidad']); $descuento=round($descuento-$aplicado,2);
+                $fila['fecha_pago']=(new DateTimeImmutable('today',new DateTimeZone('America/Bogota')))->format('Y-m-d');
+                $fila['id_metodo_pago']=$metodo; $fila['descuento_valor']=$aplicado; $fila['valor_pagado']=round($fila['totalidad']-$aplicado,2);
+                $periodo = sprintf('%04d-%02d', $fila['anio'], $this->numeroMes($fila['mes']));
+                $anticipado = $periodo > substr($fila['fecha_pago'], 0, 7);
+                $fila['concepto']=($fila['matricula']>0?'Matrícula y mensualidad':'Mensualidad').($anticipado?' anticipada ':' ').$fila['mes'].' '.$fila['anio'];
+                if (!$historial->archivar($fila)) throw new RuntimeException('No se pudo archivar el anticipo.');
+                if ($fila['id_deudas'] !== null && !$this->execute('DELETE FROM deudas WHERE id_deudas = ?',[$fila['id_deudas']])) throw new RuntimeException('No se pudo retirar la obligación.');
+            }
+            $this->pdo->commit();
+        } catch (Throwable $e) { if ($this->pdo->inTransaction()) $this->pdo->rollBack(); throw $e; }
     }
 
     public function marcarVencidaComoMora(): int

@@ -1,25 +1,30 @@
 <?php
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit(1); }
+date_default_timezone_set('America/Bogota');
 define('APP_PATH', __DIR__ . '/../app');
 define('PROJECT_ROOT', __DIR__ . '/..');
 
 require_once PROJECT_ROOT . '/config/database.php';
 require_once APP_PATH . '/core/Model.php';
 require_once APP_PATH . '/models/Configuracion.php';
+require_once APP_PATH . '/models/Deuda.php';
+require_once APP_PATH . '/models/HistorialDeuda.php';
+require_once APP_PATH . '/models/CicloAnio.php';
 require_once APP_PATH . '/utils/GeneradorDeudas.php';
 require_once APP_PATH . '/models/Notificacion.php';
 
+if (!isset($pdo) || !$pdo instanceof PDO) {
+    error_log('CRON - Conexión BD no disponible');
+    exit(1);
+}
 try {
-    $pdo = new PDO(
-        "mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4",
-        DB_USER,
-        DB_PASS,
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]
-    );
-} catch (PDOException $e) {
-    error_log("CRON - Error BD: " . $e->getMessage());
+    $ciclos = new CicloAnio($pdo);
+    $ciclos->anioActivo();
+    foreach ($ciclos->cierreAutomatico() as $anio) {
+        echo "Ciclo cerrado automáticamente: $anio\n";
+    }
+} catch (Throwable $e) {
+    error_log('CRON - Cierre: ' . $e->getMessage());
     exit(1);
 }
 
@@ -77,5 +82,5 @@ $log = sprintf(
 );
 
 echo "\n=== CRON Completado ===\n";
-exit(0);
+exit(empty($resultado1['errores']) && empty($resultado2['errores']) ? 0 : 1);
 ?>
